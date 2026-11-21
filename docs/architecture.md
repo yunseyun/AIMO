@@ -1,0 +1,86 @@
+# 아키텍처
+
+## 구성
+
+```
+Frontend (Next.js) ──HTTPS──▶ Backend API (FastAPI)
+                                ├─ routers   : 얇은 HTTP 계층 (인증 의존성, 입력 검증)
+                                ├─ services  : 비즈니스 로직·검증·트랜잭션 (B1)
+                                ├─ agents    : 맥락 조회 → 의도 판단 → 도구 선택 → 결과 검증 (B2)
+                                │     └─ tools = services 함수 호출 (DB 직접 접근 금지)
+                                └─ models    : SQLAlchemy ─▶ PostgreSQL (Supabase)
+Auth: Supabase 인증 (프론트 로그인 → JWT → FastAPI가 검증)
+LLM : OpenAI Responses API + Function Calling
+```
+
+- 처음부터 멀티 에이전트를 만들지 않는다. **하나의 에이전트가 실제 데이터를 정확히 조회·수정**하는 구조를 먼저 완성한다. 워크플로가 복잡해지면 LangGraph를 검토한다.
+- 하나의 FastAPI 앱 안에서 모듈별로 분리하고, 필요해질 때만 별도 서버/작업 큐로 분리한다.
+- 핵심 기억은 자유 텍스트 검색이 아니라 **구조화 데이터**(목표·작업·실행 기록·기억)에 둔다. 별도 Vector DB/RAG는 쓰지 않는다.
+- 모든 대화를 매번 통째로 모델에 넣지 않는다. **현재 작업에 필요한 정보만 조회·요약**해서 전달한다(개인화 정확성과 비용 관리).
+
+## 에이전트 처리 흐름 (사용자 메시지 1건)
+
+1. 메시지 수신 → 2. 관련 상태 조회(목표·활성 작업·일정/가용 시간·최근 대화·관련 기억)
+3. 의도 파악(완료 기록 / 일정 변화 / 재계획 / 회고 등) → 4. 실행 후보 생성(Tool Planning)
+5. 검증·승인 판단(대상 작업 확인, 시간 검증, 변경 범위에 따른 승인 요구)
+6. 실행(명확한 기록 저장, 조정안 생성, 승인된 변경 적용) → 7. 응답(스트리밍) + UI 블록 생성
+
+LLM이 하는 일과 코드가 하는 일의 분담:
+
+| LLM | 코드/데이터 시스템 |
+|---|---|
+| 의도·맥락 해석, 필요한 질문 선택 | 목표/작업/일정/기록의 정합성 유지 |
+| 목표 분해, 조정안 구상, 추천 이유 설명 | 일정 충돌·가용 시간·여유 시간 계산 |
+| 발화에서 기록 후보 추출 | 확정된 수행 기록 저장·이력 관리 |
+| 개인화 후보의 자연어 설명 | 시간 오차·반복 패턴 등 통계 계산 |
+| 리포트 서술과 대화형 코칭 | 리포트의 근거 수치·그래프 데이터 제공 |
+| 필요한 UI 유형 제안 | 승인 상태·스키마 검증 후 렌더링·실행 |
+
+## UI 데이터 계약
+
+AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 유형과 구조화된 정보를 전달하고, 프론트는 미리 구현된 컴포넌트를 렌더링한다. 카드는 `proposal_id` 같은 ID로 **서버가 검증한 데이터를 조회**한다. 채팅·카드·로드맵이 모두 같은 데이터를 참조한다.
+
+| 컴포넌트 | 용도 | 표시 조건 |
+|---|---|---|
+| `ChatPanel` | 지속되는 AI 대화 | 항상 |
+| `GoalCard` | 목표 확인·수정 | 목표 설정 중 |
+| `RoadmapView` | 전체 로드맵 | 탭 진입 또는 요청 |
+| `WeeklyTaskWidget` | 이번 주 할 일 | 메인 토글 |
+| `TaskCard` | 작업 정보·실행 상태 | 작업 확인 필요 |
+| `ReplanCard` | 추천안·영향·승인 | 재계획 시 |
+| `MemoryPanel` | 개인 기억 확인·수정·끄기·삭제 | 기억 조회·수정, 설정 |
+| `ReviewPanel` | 대화형 회고 + 리포트 | 회고 시 |
+| `CalendarView` | 주간/월간 시간 배치 | 일정 요청 시 |
+| `SquirrelWidget` | 다람쥐 캐릭터(끌 수 있음) | 설정에 따라 |
+
+## 인증
+
+- 로그인은 Supabase 인증을 사용한다. 프론트가 받은 JWT를 `Authorization: Bearer <token>`으로 보내고, FastAPI의 `deps.get_current_user_id`가 검증해 `user_id`를 돌려준다.
+- 모든 서비스 함수는 `user_id`를 인자로 받고, 소유권을 검사한다. 다른 사용자 데이터는 404.
+- 외부 캘린더 등 외부 서비스 변경은 연결 권한과 변경별 확인이 필요하다.
+
+## 환경변수 (`apps/api/.env.example`)
+
+| 키 | 설명 | 상태 |
+|---|---|---|
+| `DATABASE_URL` | 기본 `sqlite:///./aimo.db`. 운영은 Supabase `postgresql://...` (직접 연결이 안 되면 Session pooler 주소) | 확정 |
+| `CORS_ORIGINS` | 기본 `*`. 배포 시 Vercel 도메인으로 제한 (쉼표 구분) | 확정 |
+| `ENABLE_DEV_ROUTES` | `/dev/*` 활성화. **운영에서는 반드시 `false`** | 확정 |
+| `SUPABASE_URL`, `SUPABASE_JWT_SECRET` | JWT 검증용 | 초안 (인증 구현 시 추가) |
+| `OPENAI_API_KEY`, `OPENAI_MODEL` | AI 호출 | 초안 (AI 연동 시 추가) |
+
+## 배포
+
+- web: Vercel / api: Render 또는 Railway / DB·인증: Supabase (프론트·백엔드·DB 분리 배포)
+- Render 기준: Root `apps/api`, Build `pip install -r requirements.txt`, Start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Health Check `/health`
+- 배포 전 체크: 마이그레이션 적용(`alembic upgrade head`), 환경변수, CORS 제한, `/dev/*` 비활성
+
+## 운영 요건
+
+실제 사용자를 대상으로 하려면 다음을 갖춘다.
+
+- AI 요청별 응답 지연·토큰 사용량·비용 기록, 모델별 비용·품질 비교 테스트
+- 도구 호출 실패 및 재시도 정책, 사용자별 API 요청 한도
+- DB 백업과 마이그레이션 절차
+- 개인정보 삭제 및 기억 비활성화 처리
+- 에러 모니터링, **승인된 계획 변경의 성공·실패 이력 조회**
