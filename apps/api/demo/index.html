@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIMO 시연</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F3F5F1; --surface:#FFFFFF; --sunk:#E9EDE6; --line:#D8DFD5;
+  --ink:#1D2822; --muted:#5E6B63; --faint:#8A968E;
+  --pine:#2E6A57; --pine-soft:#DCEBE4; --on-pine:#FFFFFF;
+  --acorn:#B37A22; --acorn-soft:#F4E7CF;
+  --bad:#B9472F; --bad-soft:#F6DED7; --ok:#2E7D4F; --ok-soft:#DDEFE3;
+  --log-bg:#1B2420; --log-ink:#CFE0D6; --log-dim:#7E9389;
+  --display:"Gowun Dodum","Apple SD Gothic Neo",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme:dark;
+    --bg:#111714; --surface:#19211D; --sunk:#202A25; --line:#2E3A34;
+    --ink:#E4ECE7; --muted:#A1B0A8; --faint:#76857D;
+    --pine:#6CBFA2; --pine-soft:#1F3A31; --on-pine:#0E1A15;
+    --acorn:#E0AE5C; --acorn-soft:#3A2F1C;
+    --bad:#EE8A72; --bad-soft:#3E231D; --ok:#7BCF9C; --ok-soft:#1C3527;
+    --log-bg:#0B100D; --log-ink:#C6D8CD; --log-dim:#6D8177;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14.5px;line-height:1.6;padding-inline:16px;padding-block:20px 40px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pine);outline-offset:2px}
+code{font-family:var(--mono);font-size:.92em}
+
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{font-family:var(--display);font-weight:400;font-size:28px;margin:0}
+.brand span{color:var(--muted);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.server{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-right:4px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.dot.on{background:var(--ok)}.dot.off{background:var(--bad)}
+
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 13px;font-weight:500}
+.btn.primary{background:var(--pine);border-color:var(--pine);color:var(--on-pine)}
+.btn.small{padding:3px 9px;font-size:12.5px;border-radius:8px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+.app{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.app{grid-template-columns:1fr}}
+
+.chat{background:var(--surface);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;height:calc(100vh - 120px);min-height:520px}
+@media (max-width:860px){.chat{height:auto;min-height:0}}
+.chat-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.avatar{width:30px;height:30px;border-radius:50%;background:var(--acorn-soft);display:grid;place-items:center;flex:none}
+.chat-head strong{font-weight:600}
+.chat-head small{color:var(--faint);font-size:12px;margin-left:auto}
+.feed{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:88%;padding:9px 13px;border-radius:14px;animation:in .25s ease-out}
+.msg.user{align-self:flex-end;background:var(--pine);color:var(--on-pine);border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--sunk);border-bottom-left-radius:4px}
+.msg.sys{align-self:center;background:transparent;color:var(--faint);font-size:12.5px;padding:2px}
+.card-wrap{align-self:stretch;animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.msg,.card-wrap{animation:none}}
+.composer{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.composer-row{display:flex;gap:8px}
+.composer input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px}
+.composer input:disabled{color:var(--faint)}
+.composer .hint{font-size:12px;color:var(--faint)}
+
+.ui{border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.ui-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;background:var(--bg);border-bottom:1px solid var(--line)}
+.ui-type{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pill{font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:999px;background:var(--sunk);color:var(--muted);white-space:nowrap}
+.pill.pending{background:var(--acorn-soft);color:var(--acorn)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.ui-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.ui-title{font-family:var(--display);font-size:19px;line-height:1.35;margin:0;text-wrap:balance}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:13.5px}
+dl.kv dt{color:var(--muted)}
+dl.kv dd{margin:0}
+.ui-actions{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+.change{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--bg);font-size:13.5px;flex-wrap:wrap}
+.arrow{color:var(--faint)}
+.months{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+@media (max-width:480px){.months{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.month{border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:12.5px;line-height:1.4}
+.month .m{font-family:var(--mono);font-size:11px;color:var(--faint);display:block}
+.month .sub{display:block;color:var(--muted);font-size:11.5px;margin-top:3px}
+.month.now{border-color:var(--pine);background:var(--pine-soft)}
+.impact{display:flex;flex-direction:column;gap:10px}
+.impact-row{display:flex;flex-direction:column;gap:4px}
+.impact-row .lbl{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;flex-wrap:wrap}
+.impact-row .lbl>span:first-child{color:var(--muted)}
+
+.meter{position:relative;height:12px;border-radius:6px;background:var(--sunk);overflow:hidden}
+.meter .fill{position:absolute;inset:0 auto 0 0;background:var(--pine)}
+.meter .over{position:absolute;top:0;bottom:0;background:var(--bad)}
+.meter .cap{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+.side{display:flex;flex-direction:column;gap:16px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:transparent;padding:10px 6px;font-size:13.5px;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--pine);font-weight:500}
+.tabs .count{font-family:var(--mono);font-size:11px;margin-left:4px;color:var(--faint)}
+.tabpane{padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.empty{color:var(--faint);font-size:13.5px;padding:18px 0;text-align:center;margin:0}
+.load-sum{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.load-sum strong{font-family:var(--display);font-weight:400;font-size:20px}
+.avail{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.avail input{width:64px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:3px 8px}
+.tasks{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.tasks li{display:grid;grid-template-columns:1fr auto;gap:3px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.tasks li:first-child{border-top:0}
+.tasks .t{font-weight:500}
+.tasks li.postponed .t,.tasks li.skipped .t{color:var(--faint);text-decoration:line-through}
+.tasks .crit{grid-column:1/-1;font-size:12.5px;color:var(--muted)}
+.tasks .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.bar{grid-column:1/-1;height:4px;border-radius:2px;background:var(--sunk);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pine)}
+.st{font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:999px;align-self:start;white-space:nowrap}
+.st.todo{background:var(--sunk);color:var(--muted)}
+.st.partial{background:var(--acorn-soft);color:var(--acorn)}
+.st.postponed,.st.skipped{background:var(--sunk);color:var(--faint)}
+.st.done{background:var(--ok-soft);color:var(--ok)}
+.roadmap{list-style:none;margin:0;padding:0}
+.roadmap li{display:grid;grid-template-columns:46px 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.roadmap li:first-child{border-top:0}
+.roadmap .m{font-family:var(--mono);font-size:12px;color:var(--faint);padding-top:2px}
+.roadmap .sub{font-size:12.5px;color:var(--muted)}
+.tblwrap{overflow-x:auto}
+table.cl{width:100%;border-collapse:collapse;font-size:12.5px}
+table.cl th{text-align:left;font-weight:500;color:var(--muted);padding:6px 6px 6px 0;border-bottom:1px solid var(--line)}
+table.cl td{padding:7px 6px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+
+.log{background:var(--log-bg);color:var(--log-ink);border-radius:14px;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.7}
+.log-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;color:var(--log-dim);font-size:11.5px;letter-spacing:.04em}
+.log-head button{background:transparent;border:1px solid #3A4A42;color:var(--log-ink);border-radius:6px;padding:2px 8px;font-family:var(--mono);font-size:11px}
+.log-head button:disabled{opacity:.35;cursor:not-allowed}
+.log ol{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+.log li{display:grid;grid-template-columns:44px 1fr auto auto;gap:8px}
+.log li.read{opacity:.55}
+.log .verb{color:var(--log-dim)}
+.log .ms{color:var(--log-dim);font-size:11px}
+.log .c2{color:#7BCF9C}.log .c4,.log .c0,.log .c5{color:#EE8A72}
+.log .why{grid-column:2/-1;color:var(--log-dim);font-size:11.5px;margin-top:-4px}
+.log .none{color:var(--log-dim)}
+footer{color:var(--faint);font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><h1>AIMO</h1><span>Aim it. AIMO does the rest.</span></div>
+    <div class="controls">
+      <span class="server"><span class="dot" id="dot"></span><span id="serverTxt">서버 확인 중</span></span>
+      <button class="btn" id="btnSeed" type="button">샘플 데이터로 시작</button>
+      <button class="btn primary" id="btnReset" type="button">처음부터</button>
+    </div>
+  </header>
+
+  <main class="app">
+    <section class="chat" aria-label="AIMO와 대화">
+      <div class="chat-head">
+        <div class="avatar" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path d="M5 9.5c0-3 3.1-5 7-5s7 2 7 5H5z" fill="var(--acorn)"/><path d="M6 10h12c0 5-2.6 9.5-6 9.5S6 15 6 10z" fill="var(--acorn)" opacity=".55"/><rect x="11.2" y="2" width="1.6" height="3" rx=".8" fill="var(--acorn)"/></svg>
+        </div>
+        <strong>아이모</strong>
+        <small id="stepLabel"></small>
+      </div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+      <form class="composer" id="composer">
+        <div class="composer-row">
+          <input id="say" aria-label="보낼 메시지" readonly>
+          <button class="btn primary" id="send" type="submit">보내기</button>
+        </div>
+        <span class="hint">AI 연결 전이라 정해진 문장만 보낼 수 있어요. 버튼이 부르는 API와 화면의 숫자는 실제 서버에서 와요.</span>
+      </form>
+    </section>
+
+    <aside class="side">
+      <section class="panel">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div class="tabpane" id="pane" role="tabpanel"></div>
+      </section>
+      <section class="log" aria-label="API 호출 기록">
+        <div class="log-head">
+          <span>API 호출 기록 · <span id="apiBase"></span></span>
+          <button id="dup" type="button" disabled>같은 조정안 다시 승인</button>
+        </div>
+        <ol id="log"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <span>로컬 시연 화면 · <code>apps/api/demo</code> · dev 라우트가 켜져 있을 때만 열려요</span>
+    <span>Swagger: <a id="docsLink" href="/docs">/docs</a></span>
+  </footer>
+</div>
+
+<script>
+const API = location.protocol.startsWith("http") ? location.origin : "http://localhost:8000";
+const STATUS_KO = {todo:"할 일",partial:"부분 완료",done:"완료",postponed:"미룸",skipped:"건너뜀"};
+
+// AI(B2)가 대화에서 만들 목표 초안 자리. 지금은 고정값이다.
+const GOAL_DRAFT = {
+  title:"포트폴리오 프로젝트 완성",
+  description:"이번 학기 안에 시연 가능한 포트폴리오 프로젝트를 완성한다",
+  completion_criteria:"시연 가능한 데모 + 소개 자료",
+  milestones:[
+    {title:"주제·범위 확정",month_index:1},{title:"핵심 기능 구현",month_index:2},
+    {title:"피드백과 개선",month_index:3},{title:"결과 정리·발표 자료",month_index:4},
+  ],
+  tasks:[
+    {title:"주제 후보 3개 정리",est_minutes:60,milestone_index:0,done_criteria:"후보 3개와 장단점 메모"},
+    {title:"유사 서비스 2개 조사",est_minutes:90,milestone_index:0,done_criteria:"비교 메모 1장"},
+    {title:"핵심 기능 1개 구현",est_minutes:150,milestone_index:1,done_criteria:"로컬에서 동작하는 기능 1개"},
+  ],
+};
+const DRAFT_AVAILABLE = 480;
+
+const STEPS = [
+  {name:"목표 설정", say:"이번 학기에 포트폴리오 프로젝트 하나 완성하고 싶어. 일주일에 8시간 정도 쓸 수 있어"},
+  {name:"로드맵", say:"좋아, 그럼 뭐부터 하면 돼?"},
+  {name:"실행 기록", say:"유사 서비스 조사 절반 정도 했어"},
+  {name:"재계획", say:"이번 주 팀플 때문에 4시간밖에 없을 것 같아 ㅠ"},
+];
+
+let S = fresh(), tab = "week";
+function fresh(){
+  return {step:0, busy:false, feed:[], logs:[], goal:null, roadmap:null,
+          tasks:[], load:null, progressTask:null, progressDone:false, proposal:null, changelog:[]};
+}
+
+/* ---------- API ---------- */
+async function api(method, path, body, why, quiet){
+  const t0 = performance.now(), entry = {method, path, why, quiet};
+  S.logs.push(entry);
+  try{
+    const r = await fetch(API+path, {method, headers:body?{"Content-Type":"application/json"}:{}, body:body?JSON.stringify(body):undefined});
+    entry.status = r.status; entry.ms = Math.round(performance.now()-t0);
+    const data = await r.json().catch(()=>null);
+    if(!r.ok && data?.detail) entry.why = typeof data.detail==="string" ? data.detail : "입력 형식 오류";
+    renderLog();
+    return {ok:r.ok, status:r.status, data};
+  }catch(e){
+    entry.status = 0; entry.ms = Math.round(performance.now()-t0); entry.why = "서버에 연결할 수 없어요";
+    setServer(false); renderLog();
+    return {ok:false, status:0, data:null};
+  }
+}
+
+async function refresh(){
+  const [t,l] = await Promise.all([api("GET","/tasks",null,null,true), api("GET","/load",null,null,true)]);
+  if(t.ok) S.tasks = t.data;
+  if(l.ok) S.load = l.data;
+  if(S.goal){
+    const r = await api("GET",`/goals/${S.goal.id}/roadmap`,null,null,true);
+    if(r.ok) S.roadmap = r.data;
+  }
+}
+
+/* ---------- 대화 ---------- */
+const ai = t=>S.feed.push({kind:"ai",text:t});
+const user = t=>S.feed.push({kind:"user",text:t});
+const sys = t=>S.feed.push({kind:"sys",text:t});
+const card = type=>S.feed.push({kind:"card",type});
+
+async function runStep(i){
+  user(STEPS[i].say); S.step = i+1; render();
+  if(i===0){
+    ai("이렇게 이해했어요. 마감은 아직 말하지 않아서 비워 둘게요. 맞으면 저장해 주세요.");
+    card("goal");
+  }
+  if(i===1){
+    await refresh();
+    const l = S.load, n = S.tasks.filter(t=>t.status==="todo"||t.status==="partial").length;
+    ai(`학기를 ${S.roadmap.milestones.length}개월로 나누고 가까운 작업만 쪼갰어요. 남은 작업 ${n}개는 ${l.remaining_minutes}분이고, 이번 주에 쓸 수 있는 시간은 ${l.usable_minutes}분이에요. ${l.feasible?"시간 안에 들어와요.":`${l.overload_minutes}분 넘쳐요.`}`);
+    card("roadmap");
+  }
+  if(i===2){
+    S.progressTask = S.tasks.find(t=>t.title.includes("조사")) || S.tasks.find(t=>t.status==="todo");
+    if(!S.progressTask){ ai("기록할 작업을 찾지 못했어요."); }
+    else { ai(`‘${S.progressTask.title}’을 50% 부분 완료로 기록할까요?`); card("progress"); }
+  }
+  if(i===3){
+    await refresh();
+    // 조정안 생성은 원래 AI(B2) 몫. 지금은 "남은 시간이 가장 큰 작업을 미룬다" 규칙으로 대신한다.
+    const active = S.tasks.filter(t=>t.status==="todo"||t.status==="partial");
+    const target = active.sort((a,b)=>rem(b)-rem(a))[0];
+    if(!target){ ai("미룰 수 있는 작업이 없어요."); render(); return; }
+    const r = await api("POST","/proposals",{
+      reason:"이번 주 팀플로 가용 시간이 4시간으로 줄었어요",
+      new_available_minutes:240,
+      changes:[{task_id:target.id, action:"postpone"}],
+    },"pending 저장 · 계획은 아직 그대로");
+    if(!r.ok){ ai("조정안을 만들지 못했어요. API 기록을 확인해 주세요."); render(); return; }
+    S.proposal = {...r.data, taskTitle:target.title};
+    await refresh();
+    const cut = r.data.impact.after_availability_change;
+    ai(cut.feasible
+      ? "시간이 줄어도 이번 주 계획은 들어와요. 그래도 조정안을 만들어 뒀어요."
+      : `시간만 줄이면 이번 주에 ${cut.overload_minutes}분이 넘쳐요. ‘${target.title}’을 다음 주로 옮기는 안을 만들었어요. 승인하기 전에는 계획을 바꾸지 않아요.`);
+    card("replan");
+  }
+  render();
+}
+const rem = t=>Math.round(t.est_minutes*(100-t.progress_percent)/100);
+
+const actions = {
+  async saveGoal(){
+    if(S.goal) return;
+    const g = await api("POST","/goals",GOAL_DRAFT,"목표 1 · 마일스톤 4 · 작업 3");
+    if(!g.ok){ ai("저장하지 못했어요. API 기록을 확인해 주세요."); return; }
+    S.goal = g.data;
+    await api("PUT","/availability",{available_minutes:DRAFT_AVAILABLE},`available_minutes=${DRAFT_AVAILABLE}`);
+    await refresh();
+    ai(`저장했어요 (goal #${S.goal.id}). 오른쪽 탭에서 언제든 다시 볼 수 있어요.`);
+  },
+  async recordProgress(){
+    if(S.progressDone || !S.progressTask) return;
+    const r = await api("POST",`/tasks/${S.progressTask.id}/progress`,{status:"partial",percent:50,note:"대화에서 기록"},"status=partial · percent=50");
+    if(!r.ok){ ai("기록하지 못했어요."); return; }
+    S.progressDone = true;
+    await refresh();
+    const l = S.load;
+    ai(`기록했어요. 남은 작업은 ${l.remaining_minutes}분이고, ${l.feasible?"이번 주 시간 안에 들어와요.":`${l.overload_minutes}분 넘쳐요.`}`);
+  },
+  async approve(){
+    const p = S.proposal; if(!p||p.status!=="pending") return;
+    const r = await api("POST",`/proposals/${p.id}/approve`,null,"작업 변경 + 변경 이력 · 한 트랜잭션");
+    if(!r.ok){ ai("반영하지 못했어요."); return; }
+    Object.assign(p, r.data);
+    const logs = await api("GET",`/proposals/${p.id}/logs`,null,null,true);
+    if(logs.ok) S.changelog = logs.data;
+    await refresh();
+    ai(`반영했어요. ‘${p.taskTitle}’은 다음 주로 옮겼고, 되돌릴 수 있게 변경 이력 ${S.changelog.length}건을 남겼어요. 이번 주에는 ${S.load.remaining_minutes}분만 하면 돼요.`);
+  },
+  async reject(){
+    const p = S.proposal; if(!p||p.status!=="pending") return;
+    const r = await api("POST",`/proposals/${p.id}/reject`,null,"계획 변경 없음");
+    if(!r.ok) return;
+    Object.assign(p, r.data);
+    await refresh();
+    ai("알겠어요. 계획은 그대로 둘게요.");
+  },
+};
+
+// 오른쪽 패널에서 직접 기록 (대화 없이도 실제 API 호출)
+async function quickProgress(id, status){
+  const body = status==="partial" ? {status, percent:50} : {status};
+  await api("POST",`/tasks/${id}/progress`,body,`status=${status}`);
+  await refresh(); render();
+}
+async function setAvail(){
+  const h = parseFloat(document.getElementById("availH").value);
+  if(!(h>0)) return;
+  await api("PUT","/availability",{available_minutes:Math.round(h*60)},`available_minutes=${Math.round(h*60)}`);
+  await refresh(); render();
+}
+
+/* ---------- 렌더링 ---------- */
+const $ = id=>document.getElementById(id);
+const esc = s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function meter(l){
+  if(!l || l.usable_minutes==null) return "";
+  const max = Math.max(l.remaining_minutes,l.usable_minutes)||1;
+  const fill = Math.min(l.remaining_minutes,l.usable_minutes)/max*100;
+  const over = (l.overload_minutes||0)/max*100, cap = l.usable_minutes/max*100;
+  return `<div class="meter" role="img" aria-label="남은 작업 ${l.remaining_minutes}분, 쓸 수 있는 시간 ${l.usable_minutes}분">
+    <div class="fill" style="width:${fill}%"></div>${over?`<div class="over" style="left:${fill}%;width:${over}%"></div>`:""}
+    <div class="cap" style="left:calc(${cap}% - 1px)"></div></div>`;
+}
+function impactRow(label,l){
+  const st = l.feasible ? `<span class="pill ok">가능</span>` : `<span class="pill bad">${l.overload_minutes}분 초과</span>`;
+  return `<div class="impact-row"><div class="lbl"><span>${label}</span><span><span class="num">${l.remaining_minutes} / ${l.usable_minutes}분</span> ${st}</span></div>${meter(l)}</div>`;
+}
+
+function renderCard(type){
+  if(type==="goal"){
+    const g = S.goal;
+    return `<div class="ui"><div class="ui-head"><span class="ui-type">GoalCard${g?` · goal #${g.id}`:" · AI 초안"}</span>
+      <span class="pill ${g?"ok":"pending"}">${g?"저장됨":"확인 필요"}</span></div>
+      <div class="ui-body"><p class="ui-title">${esc(GOAL_DRAFT.title)}</p>
+      <dl class="kv"><dt>완료 기준</dt><dd>${esc(GOAL_DRAFT.completion_criteria)}</dd><dt>마감</dt><dd>미확정</dd>
+      <dt>주간 가용 시간</dt><dd><span class="num">${DRAFT_AVAILABLE}분</span> (8시간)</dd>
+      <dt>구성</dt><dd>월별 결과물 ${GOAL_DRAFT.milestones.length}개 · 이번 주 작업 ${GOAL_DRAFT.tasks.length}개</dd></dl></div>
+      <div class="ui-actions"><button class="btn primary" data-act="saveGoal" ${g?"disabled":""}>이대로 저장</button></div></div>`;
+  }
+  if(type==="roadmap"){
+    const r = S.roadmap; if(!r) return "";
+    return `<div class="ui"><div class="ui-head"><span class="ui-type">RoadmapView · GET /goals/${r.goal.id}/roadmap</span><span class="pill">${r.milestones.length}개월</span></div>
+      <div class="ui-body"><p class="ui-title">${esc(r.goal.title)}</p><div class="months">${r.milestones.map((m,i)=>
+        `<div class="month ${i===0?"now":""}"><span class="m">${m.month_index}개월 차</span>${esc(m.title)}${m.tasks.length?`<span class="sub">작업 ${m.tasks.length}개</span>`:""}</div>`).join("")}</div>
+      <p class="note">가까운 1~2주만 작업으로 쪼개고, 먼 달은 결과물만 정해 둬요.</p></div></div>`;
+  }
+  if(type==="progress"){
+    const t = S.progressTask, done = S.progressDone; if(!t) return "";
+    return `<div class="ui"><div class="ui-head"><span class="ui-type">TaskCard · task #${t.id}</span>
+      <span class="pill ${done?"ok":"pending"}">${done?"기록됨":"확인 필요"}</span></div>
+      <div class="ui-body"><p class="ui-title">${esc(t.title)}</p>
+      <div class="change"><span class="st ${t.status}">${STATUS_KO[t.status]} · ${t.progress_percent}%</span><span class="arrow">→</span><span class="st partial">부분 완료 · 50%</span></div>
+      <dl class="kv"><dt>완료 기준</dt><dd>${esc(t.done_criteria)}</dd><dt>예상 시간</dt><dd><span class="num">${t.est_minutes}분</span></dd></dl></div>
+      <div class="ui-actions"><button class="btn primary" data-act="recordProgress" ${done?"disabled":""}>기록하기</button></div></div>`;
+  }
+  if(type==="replan"){
+    const p = S.proposal; if(!p) return "";
+    const pill = {pending:["pending","승인 대기"],approved:["ok","승인됨"],rejected:["bad","거절됨"]}[p.status];
+    const im = p.impact;
+    return `<div class="ui"><div class="ui-head"><span class="ui-type">ReplanCard · proposal #${p.id}</span><span class="pill ${pill[0]}">${pill[1]}</span></div>
+      <div class="ui-body"><p class="ui-title">이번 주 계획 조정안</p><p class="note">${esc(p.reason)}</p>
+      <div class="change"><span>${esc(p.taskTitle)}</span><span class="arrow">→</span><span class="st postponed">다음 주로 미룸</span></div>
+      <div class="change"><span>주간 가용 시간</span><span class="arrow">→</span><span class="num">${im.current.available_minutes}분 → ${p.new_available_minutes}분</span></div>
+      <div class="impact">${impactRow("지금",im.current)}${impactRow("시간만 줄이면",im.after_availability_change)}${impactRow("이 조정안을 적용하면",im.after_proposal)}</div>
+      <p class="note">세 줄 모두 서버가 계산한 impact 값이에요. 세로선은 쓸 수 있는 시간(가용 시간에서 여유분 제외)이에요.</p></div>
+      <div class="ui-actions"><button class="btn primary" data-act="approve" ${p.status!=="pending"?"disabled":""}>승인하고 반영</button>
+      <button class="btn" data-act="reject" ${p.status!=="pending"?"disabled":""}>거절</button></div></div>`;
+  }
+}
+
+function renderFeed(){
+  $("feed").innerHTML = S.feed.map(m=> m.kind==="card"
+    ? `<div class="card-wrap">${renderCard(m.type)}</div>`
+    : `<div class="msg ${m.kind}">${esc(m.text)}</div>`).join("");
+  $("feed").scrollTop = $("feed").scrollHeight;
+}
+
+function stepReady(){
+  const i = S.step;               // 다음에 보낼 장면
+  if(i===0) return true;
+  if(i===1) return !!S.goal;
+  if(i===2) return true;
+  if(i===3) return S.progressDone || !S.progressTask;
+  return false;
+}
+function renderComposer(){
+  const input = $("say"), send = $("send");
+  $("stepLabel").textContent = S.step===0 ? "" : `장면 ${Math.min(S.step,STEPS.length)} · ${STEPS[Math.min(S.step,STEPS.length)-1].name}`;
+  if(S.step>=STEPS.length){ input.value="시연 끝 · 오른쪽 패널에서 계속 기록해 볼 수 있어요"; input.disabled=true; send.disabled=true; return; }
+  const ok = stepReady() && !S.busy;
+  input.value = ok ? STEPS[S.step].say : "카드에서 먼저 선택해 주세요";
+  input.disabled = !ok; send.disabled = !ok;
+}
+
+function renderTabs(){
+  const tabs = [["week","이번 주"],["roadmap","로드맵"],["log","변경 이력",S.changelog.length]];
+  $("tabs").innerHTML = tabs.map(([k,l,c])=>`<button role="tab" type="button" data-tab="${k}" aria-selected="${tab===k}">${l}${c?`<span class="count">${c}</span>`:""}</button>`).join("");
+  let h;
+  if(!S.tasks.length){ h = `<p class="empty">아직 저장된 목표가 없어요</p>`; }
+  else if(tab==="week"){
+    const l = S.load;
+    const head = l.feasible==null ? "가용 시간을 아직 몰라요" : l.feasible ? "이번 주 시간 안에 들어와요" : `${l.overload_minutes}분 넘쳐요`;
+    h = `<div class="load-sum"><strong>${head}</strong><span class="num note">${l.remaining_minutes}분 / ${l.usable_minutes??"?"}분</span></div>${meter(l)}
+      <div class="avail"><label for="availH">주간 가용 시간</label><input id="availH" type="number" min="0.5" step="0.5" value="${l.available_minutes!=null?l.available_minutes/60:""}">시간
+      <button class="btn small" type="button" data-avail>적용</button><span>쓸 수 있는 시간 <span class="num">${l.usable_minutes??"?"}분</span></span></div>
+      <ul class="tasks">${S.tasks.map(t=>{
+        const active = t.status==="todo"||t.status==="partial";
+        return `<li class="${t.status}"><span class="t">${esc(t.title)}</span>
+        <span class="st ${t.status}">${STATUS_KO[t.status]}${t.status==="partial"?` · ${t.progress_percent}%`:""}</span>
+        <span class="crit"><span class="num">${t.est_minutes}분</span> · 완료 기준: ${esc(t.done_criteria)}</span>
+        <span class="bar"><i style="width:${t.status==="done"?100:t.progress_percent}%"></i></span>
+        ${active?`<span class="acts"><button class="btn small" data-qp="${t.id}:done">완료</button><button class="btn small" data-qp="${t.id}:partial">절반</button><button class="btn small" data-qp="${t.id}:postponed">미루기</button></span>`:""}</li>`;}).join("")}</ul>`;
+  }
+  else if(tab==="roadmap"){
+    const r = S.roadmap;
+    h = !r ? `<p class="empty">로드맵을 불러오는 중이에요</p>` : `<p class="ui-title">${esc(r.goal.title)}</p><ul class="roadmap">${r.milestones.map(m=>{
+      const ts = S.tasks.filter(t=>t.milestone_id===m.id);
+      return `<li><span class="m">${m.month_index}개월</span><div>${esc(m.title)}${ts.length?`<div class="sub">${ts.map(t=>esc(t.title)+(t.status!=="todo"?` (${STATUS_KO[t.status]})`:"")).join(" · ")}</div>`:""}</div></li>`;}).join("")}</ul>`;
+  }
+  else {
+    const name = id=>S.tasks.find(t=>t.id===id)?.title ?? "—";
+    h = S.changelog.length ? `<div class="tblwrap"><table class="cl"><thead><tr><th>대상</th><th>필드</th><th>이전</th><th>이후</th></tr></thead><tbody>
+      ${S.changelog.map(c=>`<tr><td>${esc(c.task_id?name(c.task_id):"가용 시간")}</td><td class="num">${esc(c.field)}</td><td class="num">${esc(c.before)}</td><td class="num">${esc(c.after)}</td></tr>`).join("")}
+      </tbody></table></div><p class="note">GET /proposals/${S.proposal.id}/logs · 승인된 변경만 남아요.</p>`
+      : `<p class="empty">승인된 변경이 아직 없어요</p>`;
+  }
+  $("pane").innerHTML = h;
+}
+
+function renderLog(){
+  $("log").innerHTML = S.logs.length ? S.logs.map(l=>`<li class="${l.quiet?"read":""}"><span class="verb">${l.method}</span><span>${esc(l.path)}</span>
+    <span class="ms">${l.ms!=null?l.ms+"ms":""}</span><span class="c${String(l.status??"")[0]}">${l.status===0?"ERR":l.status??"…"}</span>
+    ${l.why?`<span class="why">${esc(l.why)}</span>`:""}</li>`).join("") : `<li class="none">아직 호출이 없어요</li>`;
+  $("log").scrollTop = $("log").scrollHeight;
+  $("dup").disabled = !(S.proposal && S.proposal.status==="approved");
+}
+
+function render(){ renderFeed(); renderComposer(); renderTabs(); renderLog(); }
+function setServer(on){ $("dot").className = "dot "+(on?"on":"off"); $("serverTxt").textContent = on?"서버 연결됨":"서버 꺼짐"; }
+
+/* ---------- 이벤트 ---------- */
+async function busy(fn){ if(S.busy) return; S.busy=true; renderComposer(); try{ await fn(); } finally { S.busy=false; render(); } }
+
+document.addEventListener("click",e=>{
+  const a = e.target.closest("[data-act]"); if(a) return busy(()=>actions[a.dataset.act]());
+  const q = e.target.closest("[data-qp]"); if(q){ const [id,st]=q.dataset.qp.split(":"); return busy(()=>quickProgress(+id,st)); }
+  if(e.target.closest("[data-avail]")) return busy(setAvail);
+  const t = e.target.closest("[data-tab]"); if(t){ tab=t.dataset.tab; renderTabs(); }
+});
+$("composer").addEventListener("submit",e=>{ e.preventDefault(); if(stepReady()) busy(()=>runStep(S.step)); });
+$("dup").addEventListener("click",()=>busy(async()=>{ await api("POST",`/proposals/${S.proposal.id}/approve`,null,"이미 처리된 조정안"); }));
+$("btnReset").addEventListener("click",()=>busy(async()=>{
+  const r = await api("POST","/dev/reset",null,"데모 유저만 남기고 초기화");
+  if(!r.ok) return;
+  const logs = S.logs; S = fresh(); S.logs = logs; tab = "week";
+  ai("안녕하세요, 아이모예요. 이번 학기에 이루고 싶은 걸 말해 주세요.");
+}));
+$("btnSeed").addEventListener("click",()=>busy(async()=>{
+  const r = await api("POST","/dev/seed",null,"시나리오 데이터로 초기화");
+  if(!r.ok) return;
+  const logs = S.logs; S = fresh(); S.logs = logs; tab = "week";
+  const g = await api("GET",`/goals/${r.data.goal_id}`,null,null,true);
+  S.goal = g.data; S.step = 1;
+  await refresh();
+  sys("샘플 데이터로 시작했어요 · 목표 저장까지 끝난 상태");
+}));
+
+/* ---------- 시작: 지우지 않고 현재 DB 상태를 읽는다 ---------- */
+(async()=>{
+  $("apiBase").textContent = API.replace(/^https?:\/\//,"");
+  $("docsLink").href = API+"/docs";
+  render();
+  const h = await api("GET","/health",null,null,true);
+  setServer(h.ok);
+  if(!h.ok){ sys("서버가 꺼져 있어요. apps/api에서 uvicorn app.main:app --reload 로 켜 주세요."); render(); return; }
+  const goals = await api("GET","/goals",null,null,true);
+  if(goals.ok && goals.data.length){
+    S.goal = goals.data[0]; S.step = 1;
+    await refresh();
+    sys("DB에 저장된 데이터를 불러왔어요 · 새로 시작하려면 ‘처음부터’");
+  } else {
+    ai("안녕하세요, 아이모예요. 이번 학기에 이루고 싶은 걸 말해 주세요.");
+  }
+  render();
+})();
+</script>
+</body>
+</html>

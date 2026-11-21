@@ -42,25 +42,25 @@
 
 ## 구현 현황
 
-기준 시점: **저장소에 문서만 있고 코드는 아직 없다.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
+기준 시점: **PR #1 (백엔드 기본 API·시연 화면).** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
-| FastAPI 앱·`/health`·CORS·설정 | 미구현 | Phase 1 시작점 |
-| Supabase 프로젝트·DB 연결·Alembic | 미구현 | |
-| 인증 (Supabase JWT 검증) | 미구현 | |
+| FastAPI 앱·`/health`·CORS·설정 | 완료 | PR #1 · `app/main.py`, `app/config.py` |
+| Supabase 프로젝트·DB 연결·Alembic | 미구현 | 지금은 SQLite + 시작 시 `create_all` |
+| 인증 (Supabase JWT 검증) | 미구현 | 지금은 `deps.get_current_user_id`가 고정 유저 반환 |
 | 학기(Semester) 관리 | 미구현 | |
-| 목표·마일스톤·작업 저장/조회, 로드맵 | 미구현 | |
-| 실행 기록(완료·부분·미루기·건너뛰기) | 미구현 | |
-| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 미구현 | |
-| 재계획(조정안 → 승인/거절 → 이력) | 미구현 | 핵심 마일스톤(Phase 5) |
+| 목표·마일스톤·작업 저장/조회, 로드맵 | 완료 | PR #1 · `goal_service` |
+| 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | PR #1 · `progress_service` |
+| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 | PR #1 · 가용 시간·부하 계산 완료 (`planning_service`). 고정 일정·캘린더는 미구현 |
+| 재계획(조정안 → 승인/거절 → 이력) | 완료 | PR #1 · `proposal_service`. 조정안 내용 생성(AI)은 B2 몫 |
 | 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
 | 기억(Memory) | 미구현 | 진술/추론 구분 |
 | 회고(Review) 수치 계산 | 미구현 | |
 | 보상(Reward) · 멱등 지급 | 미구현 | |
-| 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 미구현 | |
+| 개발용 시드(`/dev/seed`, `/dev/reset`) · 핵심 시나리오 테스트 · 시연 화면(`/demo/`) | 완료 | PR #1 · `tests/test_demo_scenario.py`, `apps/api/demo/` |
 | 배포 (Render/Railway + Supabase) | 미구현 | |
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
