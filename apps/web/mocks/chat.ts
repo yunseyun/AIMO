@@ -48,6 +48,14 @@ function pickReply(message: string): MockReply {
       mascot: { state: "recorded" },
     };
   }
+  if (/^못 했어$/.test(text)) {
+    // 대상·사유가 없으면 지어내지 않고 되묻는다 (service-policy 실행 기록 해석 규칙)
+    return {
+      content: "괜찮아요. 어떤 작업을 못 했는지 알려줄래요? 이유가 있다면 같이 말해 줘도 좋아요.",
+      ui_blocks: [],
+      mascot: { state: "confused" },
+    };
+  }
   if (/못 했어|피곤/.test(text)) {
     return {
       content: "괜찮아요. 말씀하신 사유를 그대로 남겨둘게요. 이번 주는 좀 바빴나 봐요. 같이 조정해 볼까요?",

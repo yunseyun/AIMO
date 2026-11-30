@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowUp, PanelRight } from "lucide-react";
 import { SparkIcon } from "@/components/common/icons";
 import { MessageList } from "@/components/chat/MessageList";
+import { QuickChips } from "@/components/chat/QuickChips";
 import { useChat } from "@/hooks/useChat";
 import { USE_MOCK } from "@/lib/config";
 import { tabLabel, withObjectParticle, type AppView } from "@/lib/navigation";
@@ -95,6 +96,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
             <ArrowUp size={20} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </form>
+        <QuickChips onPick={send} disabled={isWaiting} />
       </div>
     </div>
   );
