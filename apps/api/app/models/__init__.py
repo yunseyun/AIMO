@@ -9,6 +9,7 @@ from app.models.availability import (
 from app.models.goal import Goal
 from app.models.milestone import Milestone
 from app.models.progress import ProgressEvent
+from app.models.proposal import PROPOSAL_STATUSES, ChangeLog, ChangeProposal
 from app.models.semester import Semester
 from app.models.task import TASK_STATUSES, Task
 from app.models.user import User
@@ -18,4 +19,4 @@ __all__ = [
     "AvailabilityChange",
     "AvailabilityPattern",
     "WeeklyAvailability",
-    "Goal", "Milestone", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]
+    "ChangeLog", "ChangeProposal", "Goal", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]

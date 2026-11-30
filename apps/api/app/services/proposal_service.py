@@ -1,0 +1,162 @@
+"""재계획 조정안 (S-03 9·12번, domain-design 재계획 흐름).
+생성 시에는 작업을 바꾸지 않고 영향만 계산한다. 승인하면 버전을 확인하고 작업 변경·이력·버전 증가·상태 전환을 한 트랜잭션으로 처리한다."""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.errors import ConflictError, NotFoundError
+from app.models import ChangeLog, ChangeProposal, Task
+from app.repositories import proposal_repository, task_repository, user_repository
+from app.schemas.proposal import ChangeLogOut, Impact, ProposalCreate, ProposalDecision, ProposalOut
+from app.services import planning_service
+from app.services.task_service import TASK_NOT_FOUND
+
+PROPOSAL_NOT_FOUND = "조정안을 찾을 수 없습니다."
+ADJUSTABLE = ("todo", "partial", "postponed")
+TRACKED_FIELDS = ("status", "week_start", "est_minutes")
+
+
+@dataclass
+class _Sim:
+    """작업 상태 사본 (영향 계산용). Task와 같은 속성 이름을 쓴다."""
+
+    est_minutes: int
+    status: str
+    progress_percent: int
+    week_start: date | None
+
+
+def apply_change(task: Task | _Sim, change: dict[str, Any]) -> None:
+    """조정 액션 하나를 작업(또는 사본)에 적용한다. 미리보기와 실제 승인에 같은 함수를 쓴다."""
+    action = change["action"]
+    if action == "postpone":
+        task.status, task.week_start = "postponed", None
+    elif action == "set_minutes":
+        task.est_minutes = change["new_est_minutes"]
+    elif action == "assign_week":
+        task.week_start = date.fromisoformat(change["week_start"])
+        if task.status == "postponed":
+            # 미룬 작업 재배정: 진행률 0%면 todo, 1~99%면 partial
+            task.status = "partial" if task.progress_percent > 0 else "todo"
+
+
+def _remaining_for_week(tasks, week_start: date) -> int:
+    return planning_service.remaining_minutes(
+        (t.est_minutes, t.status, t.progress_percent) for t in tasks if t.week_start == week_start
+    )
+
+
+def _out(p: ChangeProposal) -> ProposalOut:
+    return ProposalOut(
+        id=p.id, status=p.status, week_start=p.week_start, base_plan_version=p.base_plan_version,
+        reason=p.reason, changes=p.changes, impact=Impact.model_validate(p.impact),
+    )
+
+
+async def create_proposal(db: AsyncSession, user_id: str, week_start: date, data: ProposalCreate) -> ProposalOut:
+    changes = [c.to_json() for c in data.changes]
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        # 대상 작업 확인 (없거나 다른 사용자 → 404, 완료·건너뜀 → 409)
+        targets: dict[int, Task] = {}
+        for c in changes:
+            task = targets.get(c["task_id"]) or await task_repository.get_task(db, user_id, c["task_id"])
+            if task is None:
+                raise NotFoundError(TASK_NOT_FOUND)
+            if task.status not in ADJUSTABLE:
+                raise ConflictError("완료했거나 건너뛴 작업은 조정할 수 없습니다.")
+            targets[task.id] = task
+
+        current, row = await planning_service.load_figures(db, user_id, week_start)
+
+        # 사본에 변경을 적용해 조정 후 영향을 계산한다 (실제 작업은 그대로)
+        week_tasks = await task_repository.list_week_load_tasks(db, user_id, week_start)
+        sims = {t.id: _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start) for t in week_tasks}
+        for tid, t in targets.items():
+            sims.setdefault(tid, _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start))
+        for c in changes:
+            apply_change(sims[c["task_id"]], c)
+        after = planning_service.compute_load(
+            row.minutes if row else None, _remaining_for_week(sims.values(), week_start),
+            get_settings().planning_buffer_percent,
+        )
+
+        proposal = ChangeProposal(
+            user_id=user_id, week_start=week_start,
+            base_plan_version=await user_repository.get_plan_version(db, user_id),
+            reason=data.reason, changes=changes,
+            impact={"current": current.model_dump(), "after_proposal": after.model_dump()},
+        )
+        await proposal_repository.add(db, proposal)
+        return _out(proposal)
+
+
+async def get_proposal(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalOut:
+    async with db.begin():
+        p = await proposal_repository.get(db, user_id, proposal_id)
+    if p is None:
+        raise NotFoundError(PROPOSAL_NOT_FOUND)
+    return _out(p)
+
+
+def _json_value(v: Any) -> Any:
+    return v.isoformat() if isinstance(v, date) else v
+
+
+async def approve(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        p = await proposal_repository.get(db, user_id, proposal_id)
+        if p is None:
+            raise NotFoundError(PROPOSAL_NOT_FOUND)
+        if p.status == "approved":
+            return ProposalDecision(id=p.id, status=p.status)  # 재전송: 최초 결과
+        if p.status != "pending":
+            raise ConflictError("이미 처리한 조정안입니다.")
+        if await user_repository.get_plan_version(db, user_id) != p.base_plan_version:
+            raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+
+        logs: list[ChangeLog] = []
+        for c in p.changes:
+            task = await task_repository.get_task(db, user_id, c["task_id"])
+            if task is None:  # 버전이 같으면 일어나지 않지만 방어
+                raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+            before = {f: getattr(task, f) for f in TRACKED_FIELDS}
+            apply_change(task, c)
+            for f in TRACKED_FIELDS:
+                if getattr(task, f) != before[f]:
+                    logs.append(ChangeLog(proposal_id=p.id, task_id=task.id, field=f,
+                                          before=_json_value(before[f]), after=_json_value(getattr(task, f))))
+        await proposal_repository.add_all(db, logs)
+        await user_repository.bump_plan_version(db, user_id)
+        p.status, p.decided_at = "approved", datetime.now(UTC)
+        await db.flush()
+        return ProposalDecision(id=p.id, status=p.status)
+
+
+async def reject(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
+    """대기 중인 조정안만 닫는다. 이미 기록된 실적·가용 시간과 작업 배정은 그대로다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        p = await proposal_repository.get(db, user_id, proposal_id)
+        if p is None:
+            raise NotFoundError(PROPOSAL_NOT_FOUND)
+        if p.status == "rejected":
+            return ProposalDecision(id=p.id, status=p.status)
+        if p.status != "pending":
+            raise ConflictError("이미 처리한 조정안입니다.")
+        p.status, p.decided_at = "rejected", datetime.now(UTC)
+        await db.flush()
+        return ProposalDecision(id=p.id, status=p.status)
+
+
+async def list_logs(db: AsyncSession, user_id: str, proposal_id: int) -> list[ChangeLogOut]:
+    async with db.begin():
+        p = await proposal_repository.get(db, user_id, proposal_id)
+        if p is None:
+            raise NotFoundError(PROPOSAL_NOT_FOUND)
+        return [ChangeLogOut.model_validate(log) for log in await proposal_repository.list_logs(db, p.id)]
