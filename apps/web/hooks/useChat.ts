@@ -1,0 +1,109 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { postChat } from "@/lib/api/chat";
+import type { ChatResponse, Mascot, UiBlock } from "@/types/api";
+
+export interface UserMessage {
+  id: string;
+  role: "user";
+  content: string;
+  status: "sending" | "sent" | "failed";
+}
+
+export interface AssistantMessage {
+  id: string;
+  role: "assistant";
+  /** 서버가 저장한 AI 응답 메시지 ID (POST /chat의 message_id) */
+  messageId: number;
+  content: string;
+  uiBlocks: UiBlock[];
+  mascot: Mascot | null;
+}
+
+export type ChatMessage = UserMessage | AssistantMessage;
+
+interface ChatSession {
+  conversationId: number | null;
+  messages: ChatMessage[];
+}
+
+/*
+ * 대화 내용은 서버 데이터라 Zustand가 아니라 TanStack Query 캐시에 둔다.
+ * 지금은 이번 화면에서 주고받은 메시지만 담는다.
+ * GET /conversations/{id}/messages가 준비되면 queryFn에서 이전 대화를 불러온다.
+ */
+const CHAT_KEY = ["chat", "session"] as const;
+const EMPTY_SESSION: ChatSession = { conversationId: null, messages: [] };
+
+let localSeq = 0;
+const nextLocalId = () => `local-${Date.now()}-${++localSeq}`;
+
+export function useChat() {
+  const queryClient = useQueryClient();
+
+  const { data: session } = useQuery({
+    queryKey: CHAT_KEY,
+    queryFn: () => queryClient.getQueryData<ChatSession>(CHAT_KEY) ?? EMPTY_SESSION,
+    initialData: EMPTY_SESSION,
+    // 둘 다 렌더링 중 Date.now() 호출을 막는다(Next.js 프리렌더 오류 방지).
+    // "static"은 새로고침 대상이 아니라는 뜻이라 신선도 계산 자체를 건너뛴다.
+    initialDataUpdatedAt: 0,
+    staleTime: "static",
+    gcTime: Infinity,
+  });
+
+  const update = (fn: (s: ChatSession) => ChatSession) =>
+    queryClient.setQueryData<ChatSession>(CHAT_KEY, (s) => fn(s ?? EMPTY_SESSION));
+
+  const setUserStatus = (id: string, status: UserMessage["status"]) =>
+    update((s) => ({
+      ...s,
+      messages: s.messages.map((m) => (m.id === id && m.role === "user" ? { ...m, status } : m)),
+    }));
+
+  const mutation = useMutation<ChatResponse, Error, { localId: string; text: string }>({
+    mutationFn: ({ text }) =>
+      postChat({
+        conversation_id: queryClient.getQueryData<ChatSession>(CHAT_KEY)?.conversationId ?? null,
+        message: text,
+      }),
+    onSuccess: (res, { localId }) => {
+      setUserStatus(localId, "sent");
+      update((s) => ({
+        conversationId: res.conversation_id,
+        messages: [
+          ...s.messages,
+          {
+            id: `ai-${res.message_id}`,
+            role: "assistant",
+            messageId: res.message_id,
+            content: res.content,
+            uiBlocks: res.ui_blocks,
+            mascot: res.mascot ?? null,
+          },
+        ],
+      }));
+    },
+    onError: (_err, { localId }) => setUserStatus(localId, "failed"),
+  });
+
+  const send = (raw: string) => {
+    const text = raw.trim();
+    if (!text || mutation.isPending) return false;
+    const localId = nextLocalId();
+    update((s) => ({
+      ...s,
+      messages: [...s.messages, { id: localId, role: "user", content: text, status: "sending" }],
+    }));
+    mutation.mutate({ localId, text });
+    return true;
+  };
+
+  return {
+    messages: session.messages,
+    /** AI 응답을 기다리는 중 */
+    isWaiting: mutation.isPending,
+    send,
+  };
+}
