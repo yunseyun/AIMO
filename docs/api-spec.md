@@ -310,7 +310,7 @@ Swagger: `{API_URL}/docs`
 }
 ```
 
-- 지원 액션은 `postpone`과 `set_minutes`다. `set_minutes`에는 `new_est_minutes`가 필요하다. 지원하지 않는 액션이나 필수값 누락은 `422`다.
+- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. `set_minutes`에는 `new_est_minutes`, `assign_week`에는 월요일 날짜 `week_start`가 필요하다(예: `{"task_id":4,"action":"assign_week","week_start":"2026-11-30"}`). `assign_week`로 미룬 작업을 재배정하면 진행률 0%는 `todo`, 1~99%는 `partial`로 돌아간다. 지원하지 않는 액션이나 필수값 누락은 `422`다.
 - `postpone`은 작업을 `postponed`로 바꾸고 `week_start`를 `null`(미배정)로 만든다. 진행률과 실행 이력은 보존한다. 다음 주 재배정은 같은 작업에 새 `week_start`를 기록하며, 진행률 0%면 `todo`, 1~99%면 `partial`로 돌아간다.
 - `base_plan_version`은 조정안을 만들 때의 사용자 계획 버전이다. 서버는 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 버전을 올린다.
 - `pending` 동안 작업 배정은 기존 값이다(가용 시간 240분은 이미 기록됨). 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 작업 배정만 유지되고, 가용 시간 240분과 `needs_adjustment` 상태는 남는다. 가용 시간을 되돌리려면 별도로 `POST /availability/2026-11-23/undo`를 호출한다.

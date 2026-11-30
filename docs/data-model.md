@@ -101,7 +101,7 @@
 - 제안을 만들면 `ChangeProposal.status = pending`이다. 이 시점에는 작업 배정을 변경하지 않는다.
 - 승인하면 현재 `plan_version`과 `base_plan_version`을 비교한다. 같으면 작업 변경, `plan_version` 증가, 변경 이력 저장, `approved` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 아무것도 바꾸지 않고 충돌로 응답한다.
 - 거절하면 `rejected`로 전환한다. 이미 기록된 실행 실적과 가용 시간은 유지한다.
-- 기존 지원 액션은 `postpone`과 `set_minutes`다. 마감·우선순위 변경과 승인 후 되돌리기는 API 계약이 정해지면 확장한다.
+- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경과 승인 후 되돌리기는 API 계약이 정해지면 확장한다.
 
 ## 7. 대화와 메시지
 

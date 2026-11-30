@@ -14,7 +14,7 @@
 | 담당 | 주로 수정하는 영역 |
 |---|---|
 | 강대원 | `apps/web/` |
-| 윤세윤 | `apps/api/app/models/`, `services/`, `schemas/`, `routers/`, `db/`, `config.py`, `deps.py`, `alembic/` |
+| 윤세윤 | `apps/api/app/models/`, `services/`, `repositories/`, `schemas/`, `routers/`, `db/`, `config.py`, `deps.py`, `alembic/` |
 | 유현지 | `apps/api/app/agents/` (prompts, tools), AI 관련 라우터(`/chat` 등) |
 | 공동 | API 계약(`docs/api-spec.md`), 데이터 형식, 통합 테스트, 배포 설정 |
 

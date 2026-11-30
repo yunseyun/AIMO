@@ -18,7 +18,7 @@
 - **Backend:** Python 3.11+ · FastAPI · SQLAlchemy 2.x · Alembic · Pydantic v2
 - **AI:** OpenAI Responses API + Function Calling (직접 호출). 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
 - **DB/Auth:** PostgreSQL + Supabase(인증). 로컬 개발 기본값은 SQLite.
-- **배포:** Vercel(web) + Render/Railway(api) + Supabase(DB)
+- **배포:** Vercel(web) + Render(api) + Supabase(DB)
 - **테스트:** pytest, Playwright
 - 자세한 구성·환경변수·배포·운영 → **[docs/architecture.md](docs/architecture.md)**
 
@@ -50,7 +50,8 @@ aimo/
 │     ├─ app/
 │     │  ├─ main.py · config.py · deps.py
 │     │  ├─ routers/       # 얇은 HTTP 계층
-│     │  ├─ services/      # 비즈니스 로직 (B1). AI는 여기 함수만 호출
+│     │  ├─ services/      # 비즈니스 로직·트랜잭션 (B1). AI는 여기 함수만 호출
+│     │  ├─ repositories/  # DB 조회·저장 (B1). 세션·user_id를 받아 사용
 │     │  ├─ models/        # SQLAlchemy
 │     │  ├─ schemas/       # Pydantic 입출력
 │     │  ├─ db/
@@ -61,7 +62,7 @@ aimo/
 └─ CLAUDE.md
 ```
 
-- **의존 방향:** `routers → services → models`. 라우터에 비즈니스 로직을 넣지 않는다.
+- **의존 방향:** `routers → services → repositories → models`. 라우터에 비즈니스 로직을 넣지 않는다.
 - **B2(AI)는 DB를 직접 수정하지 않는다.** 반드시 `services/` 함수를 호출한다.
 - 엔티티(SQLAlchemy 모델)를 응답으로 직접 노출하지 않고 `schemas/`로 변환한다.
 - 전체 규칙 → **[docs/conventions.md](docs/conventions.md)**
