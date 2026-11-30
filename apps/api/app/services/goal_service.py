@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.errors import ConflictError, NotFoundError
 from app.models import Goal, Milestone, Task
 from app.repositories import goal_repository, semester_repository, user_repository
-from app.schemas.goal import GoalCreate, GoalOut, MilestoneWithTasks, RoadmapOut
+from app.schemas.goal import (
+    GoalCreate, GoalOut, GoalUpdate, MilestoneCreate, MilestoneUpdate, MilestoneWithTasks, RoadmapOut,
+)
 from app.schemas.task import TaskOut
 from app.utils.time import today_kst
 
@@ -92,3 +94,40 @@ async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOu
         ],
         unassigned_tasks=unassigned,
     )
+
+
+MILESTONE_NOT_FOUND = "마일스톤을 찾을 수 없습니다."
+
+
+async def update_goal(db: AsyncSession, user_id: str, goal_id: int, data: GoalUpdate) -> Goal:
+    """제목·설명·달성 기준만 수정한다 (의미가 바뀌는 수정은 B2가 사용자 확인 후 요청)."""
+    async with db.begin():
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+        if goal is None:
+            raise NotFoundError(GOAL_NOT_FOUND)
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(goal, field, value)
+        await db.flush()
+        return goal
+
+
+async def add_milestone(db: AsyncSession, user_id: str, goal_id: int, data: MilestoneCreate) -> Milestone:
+    async with db.begin():
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+        if goal is None:
+            raise NotFoundError(GOAL_NOT_FOUND)
+        milestone = Milestone(goal_id=goal.id, title=data.title, month_index=data.month_index,
+                              completion_criteria=data.completion_criteria)
+        await goal_repository.add_all(db, [milestone])
+        return milestone
+
+
+async def update_milestone(db: AsyncSession, user_id: str, milestone_id: int, data: MilestoneUpdate) -> Milestone:
+    async with db.begin():
+        milestone = await goal_repository.get_milestone(db, user_id, milestone_id)
+        if milestone is None:
+            raise NotFoundError(MILESTONE_NOT_FOUND)
+        for field, value in data.model_dump(exclude_unset=True).items():
+            setattr(milestone, field, value)
+        await db.flush()
+        return milestone
