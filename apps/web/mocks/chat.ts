@@ -9,6 +9,7 @@ import type { ChatRequest, ChatResponse } from "@/types/api";
 
 let conversationId: number | null = null;
 let messageId = 30;
+const failedOnce = new Set<string>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,9 +79,13 @@ function pickReply(message: string): MockReply {
 export async function mockPostChat(req: ChatRequest): Promise<ChatResponse> {
   await sleep(600 + Math.random() * 600);
 
-  // 오류 화면 확인용
+  // 오류 화면 확인용: "오류 테스트"는 항상 실패, "한 번 실패"는 처음 한 번만 실패한다.
   if (req.message.includes("오류 테스트")) {
     throw new ApiError(500, "응답을 완료하지 못했습니다.");
+  }
+  if (req.message.includes("한 번 실패") && !failedOnce.has(req.message)) {
+    failedOnce.add(req.message);
+    throw new ApiError(0, "서버에 연결하지 못했어요. 네트워크를 확인해 주세요.");
   }
 
   conversationId = req.conversation_id ?? conversationId ?? 7;

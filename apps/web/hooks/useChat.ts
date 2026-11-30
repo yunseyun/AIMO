@@ -9,6 +9,8 @@ export interface UserMessage {
   role: "user";
   content: string;
   status: "sending" | "sent" | "failed";
+  /** 실패했을 때 서버가 준 오류 문구({"detail"}) */
+  error?: string;
 }
 
 export interface AssistantMessage {
@@ -56,10 +58,10 @@ export function useChat() {
   const update = (fn: (s: ChatSession) => ChatSession) =>
     queryClient.setQueryData<ChatSession>(CHAT_KEY, (s) => fn(s ?? EMPTY_SESSION));
 
-  const setUserStatus = (id: string, status: UserMessage["status"]) =>
+  const setUserStatus = (id: string, status: UserMessage["status"], error?: string) =>
     update((s) => ({
       ...s,
-      messages: s.messages.map((m) => (m.id === id && m.role === "user" ? { ...m, status } : m)),
+      messages: s.messages.map((m) => (m.id === id && m.role === "user" ? { ...m, status, error } : m)),
     }));
 
   const mutation = useMutation<ChatResponse, Error, { localId: string; text: string }>({
@@ -85,7 +87,7 @@ export function useChat() {
         ],
       }));
     },
-    onError: (_err, { localId }) => setUserStatus(localId, "failed"),
+    onError: (err, { localId }) => setUserStatus(localId, "failed", err.message),
   });
 
   const send = (raw: string) => {
@@ -100,10 +102,23 @@ export function useChat() {
     return true;
   };
 
+  /**
+   * 실패한 메시지를 같은 내용으로 다시 보낸다.
+   * 그사이 다른 대화가 이어졌을 수 있으므로, 실패한 말풍선을 지우고 맨 아래에 새로 보낸다.
+   */
+  const retry = (localId: string) => {
+    if (mutation.isPending) return;
+    const target = session.messages.find((m) => m.id === localId);
+    if (target?.role !== "user" || target.status !== "failed") return;
+    update((s) => ({ ...s, messages: s.messages.filter((m) => m.id !== localId) }));
+    send(target.content);
+  };
+
   return {
     messages: session.messages,
     /** AI 응답을 기다리는 중 */
     isWaiting: mutation.isPending,
     send,
+    retry,
   };
 }

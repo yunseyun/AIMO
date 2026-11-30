@@ -19,7 +19,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const isPanel = view !== "chat";
 
-  const { messages, isWaiting, send } = useChat();
+  const { messages, isWaiting, send, retry } = useChat();
   const [draft, setDraft] = useState("");
   const isEmpty = messages.length === 0 && !isWaiting;
 
@@ -53,7 +53,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
           <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
         </div>
       ) : (
-        <MessageList messages={messages} isWaiting={isWaiting} />
+        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} />
       )}
 
       <div className="border-t border-line px-3 pb-3 pt-2">
@@ -77,6 +77,12 @@ export function ChatPanel({ view }: ChatPanelProps) {
             id="chat-input"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // 한글 조합 중 Enter는 조합 완료로만 쓰고 보내지 않는다 (중복 전송·글자 남음 방지).
+              if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
+                e.preventDefault();
+              }
+            }}
             placeholder="아이모에게 이야기하기…"
             className="h-[46px] min-w-0 flex-1 rounded-full border border-line-strong bg-milk px-5 text-[15px] outline-none placeholder:text-faint focus:border-violet focus:bg-card focus:ring-[3px] focus:ring-lav/60"
           />
