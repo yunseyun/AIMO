@@ -290,6 +290,11 @@ Swagger: `{API_URL}/docs`
 - 그 주 첫 접속 때 행이 없으면 서버가 지난주 확정값(`source=last_week`) 또는 기본 패턴 합계(`source=pattern`)로 `confirmed=false` 행을 만든다. 프론트는 “이번 주도 9시간으로 할까?”와 [좋아]·[바꿀래]를 표시한다.
 - [좋아]는 `POST /availability/2026-11-23/confirm`, [바꿀래]는 `PUT /availability`(`source=user`)로 처리한다. 대화로 바뀐 값은 `source=chat`으로 즉시 저장한다. 기본 패턴은 바꾸지 않는다.
 - 여유 비율은 서버 설정값 하나(MVP 20%)로 관리하며 요청·행에 저장하지 않는다.
+- `PUT /availability`·`POST /availability/{week_start}/confirm`·`POST /availability/{week_start}/undo`는 모두 `200`과 위 응답 형식(`{week_start, available_minutes, source, confirmed}`)을 반환한다. `week_start`가 월요일이 아니거나 `source`가 `user`·`chat`이 아니면 `422`다.
+- [좋아]: 이미 확정된 값이면 그대로 `200`. 그 주에 값도 없고 지난주 확정값·기본 패턴도 없으면 `409`.
+- [실행 취소]: 그 주의 마지막 변경(입력·확인) 직전의 값·출처·확인 상태를 복원한다. 변경 이력이 없거나 마지막 이력이 이미 취소면 `409` `{"detail":"되돌릴 가용 시간 변경이 없습니다."}`. 첫 입력을 취소하면 그 주 값이 없어져 `available_minutes`·`source`·`confirmed`가 `null`이다(다음 조회 때 제안값을 다시 만든다).
+- 계획 버전: 그 주 가용 분이 바뀔 때(입력·취소)만 올린다. 확인([좋아])과 제안값 자동 생성은 올리지 않는다.
+- `GET /availability-pattern`은 `200` `{"weekday_minutes":60,"weekend_minutes":120}`, 아직 없으면 `404`. `PUT`은 같은 형식으로 저장하고 `200`을 반환한다. 이미 만들어진 주차 값은 바꾸지 않는다.
 
 이번 주 부하 조회 예시 — `GET /load?week_start=2026-11-23`
 
