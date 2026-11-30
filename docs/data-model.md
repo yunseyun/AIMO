@@ -49,6 +49,8 @@
 - 설계안: 새 목표를 확정할 때 서비스 백엔드가 사용자의 현재 학기를 확인해 `Goal.semester_id`를 저장한다. 기존 `POST /goals` 요청 형식은 유지한다.
 - 현재 학기가 없거나 하나로 특정되지 않으면 목표를 저장하기 전에 학기 설정 또는 선택을 요청한다.
 - 작업의 `milestone_id`가 있으면 해당 마일스톤의 `goal_id`와 작업의 `goal_id`가 같아야 한다.
+- 학기 기간은 같은 사용자의 다른 학기와 겹칠 수 없다.
+- 보관(초안): Goal·Milestone·Task에 `archived_at`(nullable)과 `archive_group_id`(nullable)를 둔다. 상위 항목을 보관하면 하위 항목에 같은 `archive_group_id`를 기록하고, 복원할 때 같은 묶음만 되살린다. 보관해도 지급한 도토리는 회수하지 않는다(`docs/api-spec.md` 보관·복원).
 - 목표 생성 요청의 `milestone_index`는 같은 요청 안에서 마일스톤을 찾기 위한 배열 인덱스다. 저장 후에는 실제 `milestone_id`로 연결한다.
 
 ### 3.2 계획을 세우는 기간
@@ -94,14 +96,16 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. 가용 시간 변경은 조정안에 담지 않는다. |
-| ChangeLog | `id`, `proposal_id`, `task_id`, `field`, `before`, `after` | 승인으로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
+| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `approved_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. `approved_plan_version`은 승인 직후의 `plan_version`(승인 전 `null`)으로, 되돌리기 가능 여부를 판단한다. 가용 시간 변경은 조정안에 담지 않는다. |
+| ChangeLog | `id`, `proposal_id`, `kind`, `task_id`, `field`, `before`, `after`, `created_at` | 승인(`kind = apply`)이나 되돌리기(`kind = revert`)로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 되돌리기 이력은 같은 `proposal_id`로 `before`/`after`를 반대로 기록한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
 
 - 사용자가 말한 가용 시간은 조정안을 만들기 전에 `WeeklyAvailability`에 즉시 기록한다(4번).
 - 제안을 만들면 `ChangeProposal.status = pending`이다. 이 시점에는 작업 배정을 변경하지 않는다.
 - 승인하면 현재 `plan_version`과 `base_plan_version`을 비교한다. 같으면 작업 변경, `plan_version` 증가, 변경 이력 저장, `approved` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 아무것도 바꾸지 않고 충돌로 응답한다.
 - 거절하면 `rejected`로 전환한다. 이미 기록된 실행 실적과 가용 시간은 유지한다.
-- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경과 승인 후 되돌리기는 API 계약이 정해지면 확장한다.
+- 승인 후 되돌리면(초안) 현재 `plan_version`과 `approved_plan_version`을 비교한다. 같으면 변경 전 값 복원, `plan_version` 증가, `revert` 이력 저장, `reverted` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 거부한다(`docs/api-spec.md` 재계획 되돌리기).
+- 대화를 삭제하면 그 대화가 가리키던 `pending` 조정안은 `rejected`로 전환한다(초안).
+- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경은 API 계약이 정해지면 확장한다.
 
 ## 7. 대화와 메시지
 
