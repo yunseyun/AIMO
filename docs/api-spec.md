@@ -18,6 +18,7 @@ Swagger: `{API_URL}/docs`
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
 - `Proposal.status`: `pending` · `approved` · `rejected`
 - `Memory.kind`: `stated` · `inferred` (초안)
+- `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (초안, 상황별 의미와 포즈는 `docs/character-guide.md`)
 
 ## 엔드포인트
 
@@ -172,9 +173,11 @@ Swagger: `{API_URL}/docs`
 // 응답: text/event-stream
 event: delta   data: {"text": "조사 절반 기록해둘게. "}
 event: ui      data: {"type": "replan_card", "ref": {"proposal_id": 12}}   // 프론트는 ref로 서버 검증 데이터를 조회해 렌더링
+event: mascot  data: {"state": "progress"}   // 캐릭터 상태 키. 포즈 매핑은 프론트가 담당
 event: done    data: {"conversation_id": 7, "message_id": 31}
 event: error   data: {"detail": "..."}
 ```
 - `ui.type` 후보: `goal_card` · `roadmap` · `task_card` · `replan_card` · `memory_panel` · `review_panel` · `calendar_view` (아키텍처의 UI 컴포넌트와 1:1).
 - 카드에 들어가는 실제 데이터는 응답에 싣지 않고 `ref`의 ID로 조회한다(채팅·카드·로드맵이 같은 데이터를 참조).
+- `mascot` 이벤트는 상태가 바뀌는 순간에만 보내고 응답당 최대 1번이다. 기록·지급 같은 도구 호출이 성공한 뒤에만 보내며, 키 목록은 위 `mascot.state`를 따른다. 대기(`thinking`)·빈 화면(`idle`)·오류(`error`)처럼 프론트가 스스로 아는 상태는 서버가 보내지 않는다.
 - 정확한 이벤트 형식은 F·B2가 구현 전에 합의하고 이 문서를 갱신한다.
