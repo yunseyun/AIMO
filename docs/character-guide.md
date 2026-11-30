@@ -2,7 +2,7 @@
 
 다람쥐 캐릭터 아이모를 **언제, 어떤 포즈로** 보여줄지 정하는 기준 문서. 캐릭터의 태도 원칙은 `docs/service-policy.md`, 상태 키의 API 형식은 `docs/api-spec.md`를 따른다. 화면 컴포넌트는 `SquirrelWidget`(`docs/architecture.md`)이다.
 
-- **상태:** 초안 — F·B2 합의 후 확정
+- **상태:** 확정
 - **담당:** F(포즈 매핑·렌더링), B2(대화 응답의 상태 키 선택)
 
 ## 사용 원칙

@@ -22,7 +22,7 @@ Swagger: `{API_URL}/docs`
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
 - `Proposal.status`: `pending` · `approved` · `rejected`
 - `Memory.kind`: `stated` · `inferred` (초안)
-- `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (초안, 상황별 의미와 포즈는 `docs/character-guide.md`)
+- `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (상황별 의미와 포즈는 `docs/character-guide.md`)
 
 ## 엔드포인트
 
