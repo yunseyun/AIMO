@@ -31,7 +31,7 @@ Swagger: `{API_URL}/docs`
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | GET | `/health` | 서버 상태 `{"status":"ok"}` | F, 배포 헬스체크 | 확정 |
-| POST | `/dev/seed` | 개발·테스트용 고정 시나리오 데이터로 초기화 (**운영 비활성**) | 개발 | 확정 |
+| POST | `/dev/seed` | 개발·테스트용 고정 시나리오 데이터로 초기화 (**운영 비활성**). 인증한 사용자의 데이터만 지우고 다시 만든다. `ENABLE_DEV_ROUTES=true`일 때만 경로가 생긴다. 응답 `200` `{week_start, semester_id, goal_id, task_ids:{제목:ID}, memory_id}` | 개발 | 확정 |
 
 ### 사용자 · 학기
 
