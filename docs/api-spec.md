@@ -8,10 +8,14 @@ Swagger: `{API_URL}/docs`
 
 ## 공통
 
-- **인증:** `Authorization: Bearer <Supabase JWT>`. 실패 시 `401`. 
-- **형식:** JSON, UTF-8. 시간 길이는 분(minute) 정수, 날짜는 ISO 8601.
-- **에러:** `{"detail": "메시지"}` — `401`(인증 실패) · `404`(없음/다른 유저 데이터) · `409`(이미 처리됨) · `422`(입력 오류)
-- **승인 원칙:** 목표·마감·우선순위·일정 재배치는 조정안(`/proposals`)으로 만들고, 승인(`/approve`) 전에는 데이터가 바뀌지 않는다.
+- **인증** — `Authorization: Bearer <Supabase JWT>`를 사용한다. B1은 인증 정보에서 사용자를 확인한다. 다른 사용자의 리소스 ID를 보내면 `404`를 반환한다.
+- **데이터 형식** — 요청·응답은 UTF-8 JSON을 사용한다. 시간 길이는 정수 분으로 표현한다.
+- **ID와 날짜(초안)** — 사용자 ID는 UUID 문자열, 목표·마일스톤·작업·실행 기록·조정안·대화·메시지 ID는 정수다. 날짜는 `YYYY-MM-DD`, 발생 시각은 UTC의 ISO 8601 문자열(예: `2026-11-23T05:30:00Z`)로 반환한다. MVP에서 “이번 주”, “어제”는 한국 시간(`Asia/Seoul`)으로 해석한다.
+- **주 기준(초안)** — `week_start`는 해당 주의 월요일 날짜다. 주간 조회에서 생략하면 이번 주 월요일을 사용한다. 작업 데이터의 `week_start: null`은 주 미배정이다. 월요일이 아닌 날짜를 `week_start`로 보내면 `422`를 반환한다.
+- **생략과 null(초안)** — `PATCH`에서 생략한 필드는 기존 값을 유지한다. 명시적인 `null`은 비우기를 허용한 필드에서만 받는다. 예를 들어 `deadline: null`은 마감 미정이고, `available_minutes: 0`은 가용 시간이 실제로 0분이라는 뜻이다.
+- **성공 응답(초안)** — 단건 조회·수정·승인·거절은 `200`과 JSON 객체, 목록 조회는 `200`과 JSON 배열을 반환한다. 목록이 비어 있으면 `[]`다. 생성은 `201`과 생성 결과를 반환한다. 본문 없는 삭제 성공은 `204`다. 로드맵·부하처럼 여러 값을 묶어 주는 조회는 각 절에 정의한 객체를 반환한다.
+- **오류** — `{"detail":"메시지"}` 형식을 사용한다. 인증 실패는 `401`, 리소스 없음 또는 다른 사용자 소유는 `404`, 이미 처리한 요청이나 현재 상태와 충돌하는 요청은 `409`, 필드 값·날짜·참조 형식 오류는 `422`다.
+- **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 `POST /goals`를 호출한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적은 실행 기록 API로 바로 저장할 수 있다.
 
 ## 상태 값
 
@@ -40,26 +44,40 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| POST | `/goals` | 목표 + 마일스톤 + 작업 저장 (AI 초안 JSON 그대로) | B2 → B1 | 확정 |
-| GET | `/goals` | 목표 목록 | F | 확정 |
-| GET | `/goals/{id}` | 목표 단건 | F | 확정 |
-| GET | `/goals/{id}/roadmap` | 마일스톤별 작업 포함 로드맵 | F | 확정 |
-| PATCH | `/goals/{id}` | 목표 수정 (마감·우선순위 등 중요 변경은 조정안 경유) | F, B2 | 초안 |
+| POST | `/goals` | 사용자가 확정한 학기 목표·월별 마일스톤·가까운 1~2주의 작업을 함께 저장한다. | B2 → B1 | 확정 |
+| GET | `/goals` | 내 목표 목록을 반환한다. | F | 확정 |
+| GET | `/goals/{id}` | 목표와 소속 학기, 달성 기준을 반환한다. | F | 확정 |
+| GET | `/goals/{id}/roadmap` | 목표, 월별 마일스톤, 각 마일스톤의 작업, 마일스톤 미연결 작업을 반환한다. | F | 확정 |
+| PATCH | `/goals/{id}` | `{title?, description?, completion_criteria?}` 중 보낸 필드만 수정한다. 목표의 의미나 달성 기준을 바꾸는 수정은 사용자 확인 후 요청한다. 마감·우선순위 변경은 이 경로에서 받지 않는다. | F, B2 | 초안 |
+| POST | `/goals/{id}/milestones` | 월별 결과물을 추가한다. 요청은 `{title, month_index, completion_criteria}`다. | F, B2 | 초안 |
+| PATCH | `/milestones/{id}` | `{title?, month_index?, completion_criteria?}` 중 보낸 필드를 수정한다. 중요한 단계 변경은 사용자 확인 후 요청한다. | F, B2 | 초안 |
+| POST | `/goals/{id}/tasks` | 가까운 1~2주 작업을 이후 대화에서 추가한다. 요청은 `{title, est_minutes, done_criteria, milestone_id?, week_start?}`다. | F, B2 | 초안 |
+| GET | `/tasks/{id}` | 실행 카드에 표시할 작업 한 건을 반환한다. | F, B2 | 초안 |
+| PATCH | `/tasks/{id}` | `{title?, done_criteria?}`를 수정한다. 이미 기록한 실적은 실행 기록 정정 절차로 처리한다. | F, B2 | 초안 |
+| POST | `/milestones/{id}/complete` | 사용자가 월별 결과물 완성을 확인하면 달성을 기록한다. | F, B2 | 초안 |
+| POST | `/goals/{id}/complete` | 사용자가 학기 최종 결과물 완성을 확인하면 달성을 기록한다. | F, B2 | 초안 |
+
+- 개별 마일스톤·작업 생성은 `201`, 수정·달성 확인은 `200`과 해당 리소스를 반환한다.
+- 달성 확인 요청의 본문은 `{}`다. 이미 달성한 항목을 다시 확인해도 달성 기록과 보상은 중복 생성하지 않는다.
+- 하위 작업을 모두 완료하면 상위 결과물의 완성 여부를 사용자에게 확인한다. 예를 들어 자료 조사 작업이 모두 끝나도 발표 자료 자체가 완성됐는지는 별도로 확인한다.
+- 목표·마일스톤·작업의 삭제·복원은 하위 항목 보관 범위를 함께 결정해야 한다. 이 표의 개별 편집 경로는 생성·조회·수정·달성 확인까지를 정의한다.
 
 ### 작업 · 실행 기록
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/tasks?status=` | 작업 목록 (이번 주 작업 위젯) | F, B2 | 확정 |
+| GET | `/tasks?week_start=&status=` | 지정한 주에 배정된 작업 목록. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. `status`를 지정하면 해당 상태의 작업만 반환한다. | F, B2 | 확정 |
 | POST | `/tasks/{id}/progress` | 실행 기록: `done` · `partial` · `postponed` · `skipped` | B2, F | 확정 |
-| GET | `/tasks/{id}/progress` | 작업의 실행 기록 이력 | F, B2 | 초안 |
+| GET | `/tasks/{id}/progress` | 해당 작업의 실행·정정 이력을 발생 순서대로 반환한다. 이력이 없으면 `[]`다. | F, B2 | 초안 |
+| POST | `/tasks/{id}/progress/{event_id}/corrections` | 같은 작업의 실행 기록을 정정한다. 원래 이벤트를 보존하고 정정 이벤트를 추가한다. | F, B2 | 초안 |
+| POST | `/tasks/{id}/progress/{event_id}/restore` | 정정 이벤트가 대체했던 값을 다시 적용하고 복구 이벤트를 남긴다. | F, B2 | 초안 |
 
 ### 일정 · 가용 시간
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/load` | 남은 작업량 vs 가용 시간 (코드 계산) | F, B2 | 확정 |
-| PUT | `/availability` | 주간 가용 시간 설정 | F, B2 | 확정 |
+| GET | `/load?week_start=` | 지정한 주의 남은 작업량과 사용 가능 시간을 계산한다. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. | F, B2 | 확정 |
+| PUT | `/availability` | 지정한 주의 가용 시간을 저장한다. 요청 본문 예시 `{"week_start":"2026-11-23","available_minutes":480}`. `week_start`는 가용 시간이 적용되는 주의 월요일 날짜(`YYYY-MM-DD`)이며, 생략하면 사용자 시간대 기준 이번 주 월요일로 저장한다. | F, B2 | 확정 |
 | GET/POST/PATCH/DELETE | `/constraints` | 고정 일정(수업·알바·팀플) 관리 | F, B2 | 초안 |
 | GET | `/calendar?view=week&start=` | 주/월 단위 시간 배치 (CalendarView용) | F | 초안 |
 
@@ -77,7 +95,7 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| POST | `/chat` | 메시지 전송, 스트리밍 응답 (아래 초안) | F ↔ B2 | 초안 |
+| POST | `/chat` | 사용자 메시지를 보내고 답변과 UI 블록을 받는다. 기본 응답은 JSON이며 스트리밍은 선택 방식이다. | F → B2 | 초안 |
 | GET | `/conversations` | 대화 목록 | F | 초안 |
 | GET | `/conversations/{id}/messages` | 대화 기록 | F | 초안 |
 
@@ -98,83 +116,265 @@ Swagger: `{API_URL}/docs`
 | POST | `/reviews/weekly` | 주간 리포트 생성 (코드가 수치 계산 → B2가 서술) | B2 | 초안 |
 | GET | `/rewards` | 도토리 잔액과 지급 이력 | F | 초안 |
 
-## 요청/응답 예시 (확정된 API)
+### 기억 API 상세 계약(초안)
 
-### POST /goals (B2가 보내는 형식)
+`GET /memories`는 사용자가 설정에서 관리할 수 있도록 꺼 둔 기억도 반환한다. 예시 응답은 다음과 같다.
+
+```json
+[{"id":8,"kind":"stated","content":"코딩은 30분 단위로 나눠서 추천해 줘","scope":"코딩 작업","source":"user_message","evidence":[{"message_id":21}],"sample_size":1,"status":"active","last_confirmed_at":null}]
+```
+
+| 동작 | 요청 예시 | 성공 결과 |
+| --- | --- | --- |
+| 내용·적용 범위 수정 | `PATCH /memories/8`에 `{"content":"코딩은 45분 단위로 나눠 줘","scope":"코딩 작업"}` | `200`, 수정한 기억 객체 |
+| 추천에서 끄기 | `PATCH /memories/8`에 `{"status":"off"}` | `200`, `status`가 `off`인 기억 객체 |
+| 추천에서 다시 켜기 | `PATCH /memories/8`에 `{"status":"active"}` | `200`, 수정한 기억 객체. 추론 기억은 확인 조건도 충족해야 추천에 사용 |
+| 추론한 패턴 확인 | `POST /memories/{id}/confirm`에 `{}` | `200`, `last_confirmed_at`이 기록된 기억 객체 |
+| 삭제 | `DELETE /memories/8` | `204`, 본문 없음 |
+
+- `kind`는 기억의 출처(`stated` 또는 `inferred`), `status`는 추천 사용 설정(`active` 또는 `off`)이다. 추론 기억은 `active`이고 `last_confirmed_at`이 있을 때만 장기 추천에 사용한다.
+- 끄면 설정 목록에 남고 추천에서 제외한다. 삭제하면 추천용 기억과 연결된 근거 참조를 제거한다. 원본 대화 삭제는 별도 동작이다.
+
+### 주간 회고 API 상세 계약(초안)
+
+- `GET /reviews/weekly?week=2026-11-23`의 `week`는 조회할 주의 월요일이다. 이미 생성한 회고를 반환하며, 해당 주의 회고가 아직 없으면 `404`다.
+- `POST /reviews/weekly` 요청은 `{"week_start":"2026-11-23"}`다. 처음 생성하면 `201`, 같은 주에 다시 요청하면 기존 회고를 `200`으로 반환한다.
+- B1이 기록을 집계해 `metrics`를 만들고 B2는 그 근거로 `narrative`를 작성한다. `references`에는 판단에 사용한 기록을 넣는다.
+- 기록이 없는 주에 회고 생성을 요청하면 집계는 0, `references`는 `[]`이고, 설명에는 판단할 기록이 부족하다고 표시한다.
+
+성공 응답 예시
+
+```json
+{
+  "id":6,
+  "period":{"week_start":"2026-11-23","week_end":"2026-11-29"},
+  "metrics":{"completed_task_count":1,"partial_task_count":1},
+  "narrative":"주제 후보 정리를 마쳤고, 유사 서비스 조사는 절반까지 진행했어요.",
+  "references":[{"task_id":1},{"task_id":2,"event_id":5}]
+}
+```
+
+## 요청·응답 예시
+
+엔드포인트의 합의 상태는 위 표를 따른다. 아래 예시의 `semester_id`, 작업의 `week_start`, 마일스톤의 `completion_criteria`, 생성 성공 응답은 데이터 모델과 맞춘 계약 초안이다.
+
+### POST /goals
+
+사용자가 목표 초안을 확정하면 B2가 B1에 다음 요청을 보낸다.
+
 ```json
 {
   "title": "포트폴리오 프로젝트 완성",
-  "description": "이번 학기 안에 시연 가능한 프로젝트를 완성한다",
-  "completion_criteria": "시연 가능한 데모 + 소개 자료",
+  "description": "학기 안에 시연 가능한 프로젝트를 완성한다.",
+  "completion_criteria": "작동하는 데모와 프로젝트 소개 자료 완성",
   "deadline": null,
-  "milestones": [{"title": "주제·범위 확정", "month_index": 1}],
-  "tasks": [{"title": "주제 후보 3개 정리", "est_minutes": 60, "milestone_index": 0, "done_criteria": "후보 3개와 장단점 메모"}]
+  "milestones": [
+    {"title": "프로젝트 기획 확정", "month_index": 1, "completion_criteria": "주제와 핵심 기능 목록 확정"},
+    {"title": "데모 완성", "month_index": 2, "completion_criteria": "핵심 기능을 직접 시연할 수 있음"}
+  ],
+  "tasks": [
+    {"title": "주제 후보 3개 정리", "est_minutes": 60, "milestone_index": 0, "done_criteria": "후보 3개와 장단점 메모 작성", "week_start": "2026-11-23"}
+  ]
 }
 ```
-- `deadline: null` 은 미확정. `milestone_index`는 `milestones` 배열의 인덱스(범위 밖이면 422).
+
+- B1은 인증 사용자의 현재 학기를 찾아 `semester_id`를 연결한다. 현재 학기가 없거나 하나로 정할 수 없으면 저장하지 않고 `409`와 `{"detail":"목표를 저장할 학기를 먼저 설정하거나 선택해 주세요."}`를 반환한다.
+- `month_index`는 목표 안에서 첫 달을 `1`로 센다. `milestone_index`는 이 요청의 `milestones` 배열에서 첫 항목을 `0`으로 센다. 범위를 벗어나면 `422`다.
+- `milestone_index`를 생략하거나 `null`로 보내면 마일스톤 미연결 작업이다. `week_start`를 생략하거나 `null`로 보내면 주 미배정 작업이다. 두 값은 독립적이다.
+- 목표·마일스톤·작업은 함께 저장한다. 하나라도 검증에 실패하면 어느 항목도 생성하지 않는다.
+- 성공 응답 예시(`201`)
+
+```json
+{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"}
+```
 
 ### GET /goals/{id}/roadmap
+
+목표를 생성한 뒤 프론트는 응답의 `id`로 로드맵을 조회한다. 다음은 `GET /goals/1/roadmap`의 `200` 응답 예시다.
+
 ```json
 {
-  "goal": {"id": 1, "title": "...", "description": "...", "completion_criteria": "...", "deadline": null, "status": "active"},
-  "milestones": [{"id": 1, "title": "주제·범위 확정", "month_index": 1, "status": "todo",
-                  "tasks": [{"id": 1, "goal_id": 1, "milestone_id": 1, "title": "...", "est_minutes": 60,
-                             "done_criteria": "...", "status": "todo", "progress_percent": 0}]}],
-  "unassigned_tasks": []
+  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"},
+  "milestones": [
+    {
+      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo",
+      "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0}]
+    },
+    {
+      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","tasks":[]
+    }
+  ],
+  "unassigned_tasks":[]
 }
 ```
 
-### POST /tasks/{id}/progress
-```json
-{"status": "partial", "percent": 50, "note": "조사 절반 함", "reason": ""}
-```
-- `percent` 생략 시 `partial`=50, `done`=100. `postponed`·`skipped`는 진행률 유지. `reason`에는 사용자가 직접 말한 사유를 그대로 저장한다.
-- 응답: `{"task": {...}, "event_id": 5}`
+- `unassigned_tasks`에는 `milestone_id`가 `null`인 작업이 들어간다. 마일스톤에 연결되어 있고 주만 미배정인 작업은 해당 마일스톤의 `tasks`에 들어간다.
+- 같은 목표에 작업을 나중에 추가할 때는 `POST /goals/1/tasks`에 저장된 `milestone_id`를 보낸다. 예: `{"title":"기능 후보 정리","est_minutes":45,"done_criteria":"핵심 기능 3개 작성","milestone_id":10,"week_start":"2026-11-30"}`.
 
-### GET /load
+### 작업 실행 기록 등록·조회·정정
+
+`POST /tasks/2/progress` 요청 예시
+
 ```json
-{"available_minutes": 480, "usable_minutes": 384, "remaining_minutes": 300, "overload_minutes": 0, "feasible": true}
+{"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null}
 ```
-- 가용 시간을 모르면 `available_minutes`·`usable_minutes`·`overload_minutes`·`feasible`이 `null`(검증 불가).
+
+- `percent`는 지금까지의 전체 진행률이다. 기존 계약에서 `partial`의 생략 기본값은 50, `done`은 100이다. B2는 “조금 했어”처럼 비율이 모호한 발화를 임의로 50%로 기록하지 않는다.
+- `postponed`·`skipped`는 기존 진행률을 유지한다. `reason`에는 사용자가 말한 사유만 담는다. 실제 소요 시간을 모르면 `actual_minutes`는 `null`이다.
+- 성공 응답 예시(`201`). `task`에는 갱신한 작업을 반환한다.
+
+```json
+{"task":{"id":2,"goal_id":1,"milestone_id":10,"title":"유사 서비스 조사","est_minutes":90,"done_criteria":"비교표 작성","week_start":"2026-11-23","status":"partial","progress_percent":50},"event_id":5}
+```
+
+`GET /tasks/2/progress` 응답 예시(`200`, 초안)
+
+```json
+[{"id":5,"task_id":2,"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null,"occurred_at":"2026-11-23T05:30:00Z","corrects_event_id":null}]
+```
+
+사용자가 “절반이 아니라 70%였어”라고 정정하면 `POST /tasks/2/progress/5/corrections`에 다음 요청을 보낸다.
+
+```json
+{"status":"partial","percent":70,"note":"사용자가 진행률을 70%로 정정"}
+```
+
+- B1은 원래 이벤트 `5`를 보존하고 `corrects_event_id: 5`인 이벤트를 추가한다. 성공은 `201`과 등록 때와 같은 `{task, event_id}` 형식이다.
+- 방금 만든 정정 이벤트가 `6`이라면 `POST /tasks/2/progress/6/restore`에 `{}`를 보내 50%를 복구한다. B1은 `corrects_event_id: 6`인 새 이벤트를 추가하고 `201`과 `{task, event_id}`를 반환한다.
+- MVP 초안에서는 현재 상태를 만든 최신 유효 이벤트만 정정·복구할 수 있다. 이후 실적이 추가됐거나 이미 대체된 이벤트를 요청하면 `409`를 반환한다. 다른 작업에 속한 이벤트는 `404`다.
+- 이벤트 추가와 작업 현재 상태 갱신은 한 트랜잭션으로 처리한다.
+
+### GET /load 및 PUT /availability
+
+주간 가용 시간 최초 입력 예시 — `PUT /availability`
+
+```json
+{"week_start":"2026-11-23","available_minutes":480}
+```
+
+성공 응답 예시(`200`, 초안)
+
+```json
+{"week_start":"2026-11-23","available_minutes":480}
+```
+
+이번 주 부하 조회 예시 — `GET /load?week_start=2026-11-23`
+
+```json
+{"available_minutes":480,"usable_minutes":384,"remaining_minutes":255,"overload_minutes":0,"feasible":true}
+```
+
+- 이 시연은 여유 시간 20%를 적용한다. 480분 중 계획에 쓸 수 있는 시간은 384분이다.
+- 작업 1은 완료, 작업 2는 90분 중 50% 완료, 작업 3은 120분 미착수, 작업 4는 90분 미착수다. 이번 주 남은 작업량은 `45 + 120 + 90 = 255분`이다.
+- 해당 주의 가용 시간 입력이 없으면 `available_minutes`, `usable_minutes`, `overload_minutes`, `feasible`은 `null`이다. `remaining_minutes`는 배정된 작업으로 계산한다.
+- `available_minutes: 0`이면 가용 시간이 0분으로 확정된 상태다. 미입력과 구분한다.
 
 ### POST /proposals
+
+사용자가 “이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘”라고 하면 B2는 해당 주의 조정안을 요청한다. 이 흐름에서는 `PUT /availability`를 먼저 호출하지 않는다.
+
 ```json
 {
-  "reason": "이번 주 팀플로 가용 시간이 4시간으로 줄었어요",
-  "new_available_minutes": 240,
-  "changes": [{"task_id": 3, "action": "postpone"}]
+  "week_start":"2026-11-23",
+  "reason":"이번 주 가용 시간이 8시간에서 4시간으로 줄어듦",
+  "new_available_minutes":240,
+  "changes":[{"task_id":4,"action":"postpone"}]
 }
 ```
-- `changes[].action`: `postpone` | `set_minutes`(+`new_est_minutes` 필수, 없으면 422)
-- 응답 `impact`는 세 가지 부하 계산을 담는다:
+
+응답 예시(`201`). `GET /proposals/12`도 같은 필드를 반환한다.
+
 ```json
 {
-  "current":                   {"available_minutes": 480, "usable_minutes": 384, "remaining_minutes": 255, "overload_minutes": 0,  "feasible": true},
-  "after_availability_change": {"available_minutes": 240, "usable_minutes": 192, "remaining_minutes": 255, "overload_minutes": 63, "feasible": false},
-  "after_proposal":            {"available_minutes": 240, "usable_minutes": 192, "remaining_minutes": 105, "overload_minutes": 0,  "feasible": true}
+  "id":12,
+  "status":"pending",
+  "week_start":"2026-11-23",
+  "reason":"이번 주 가용 시간이 8시간에서 4시간으로 줄어듦",
+  "new_available_minutes":240,
+  "changes":[{"task_id":4,"action":"postpone"}],
+  "impact":{
+    "current":{"available_minutes":480,"usable_minutes":384,"remaining_minutes":255,"overload_minutes":0,"feasible":true},
+    "after_availability_change":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":255,"overload_minutes":63,"feasible":false},
+    "after_proposal":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":165,"overload_minutes":0,"feasible":true}
+  }
 }
 ```
-- **승인 전에는 작업/가용 시간이 바뀌지 않는다.** 승인 시 변경과 `ChangeLog`가 한 트랜잭션으로 반영된다.
-- 이미 처리된(approved/rejected) 조정안을 다시 승인/거절하면 `409`.
 
-### GET /proposals/{id}/logs
+- 지원 액션은 `postpone`과 `set_minutes`다. `set_minutes`에는 `new_est_minutes`가 필요하다. 지원하지 않는 액션이나 필수값 누락은 `422`다.
+- `postpone`은 작업을 `postponed`로 바꾸어 이번 주 남은 작업량에서 제외한다. 다음 주 월요일로 자동 배정하는 동작은 별도 계약이 필요하다.
+- `pending` 동안 작업과 가용 시간은 기존 값이다. 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 기존 480분과 작업 상태를 유지한다.
+- 마감·우선순위·범위 변경과 승인 후 되돌리기는 확장 항목이다. 현재 두 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다.
+
+### 조정안 승인·거절 및 변경 이력
+
+| 요청 | 요청 본문 | 성공 응답 예시 |
+| --- | --- | --- |
+| `POST /proposals/12/approve` | `{}` | `200` `{"id":12,"status":"approved"}` |
+| `POST /proposals/12/reject` | `{}` | `200` `{"id":12,"status":"rejected"}` |
+
+- 승인 시 작업 변경, 해당 주 가용 시간 변경, 변경 이력 추가, 조정안 상태 변경을 한 트랜잭션으로 처리한다.
+- 이미 승인·거절한 제안을 다시 처리하면 `409`와 `{"detail":"이미 처리한 조정안입니다."}`를 반환한다.
+
+승인 후 `GET /proposals/12/logs` 응답 예시(`200`)
+
 ```json
-[{"id": 1, "proposal_id": 1, "task_id": 3, "field": "status", "before": "todo", "after": "postponed"},
- {"id": 2, "proposal_id": 1, "task_id": null, "field": "available_minutes", "before": "480", "after": "240"}]
+[
+  {"id":1,"proposal_id":12,"task_id":4,"field":"status","before":"todo","after":"postponed"},
+  {"id":2,"proposal_id":12,"task_id":null,"field":"available_minutes","before":"480","after":"240"}
+]
 ```
 
-## 초안: POST /chat
+## POST /chat 응답 계약(초안)
 
-```jsonc
-// 요청
-{"conversation_id": null, "message": "오늘 조사 절반 했어. 이번 주는 팀플 때문에 시간이 없어."}
+프론트는 `POST /chat`에 사용자 메시지를 보낸다. `conversation_id: null`이면 새 대화를 시작하고, 기존 대화에서는 서버가 반환한 정수 ID를 보낸다.
 
-// 응답: text/event-stream
-event: delta   data: {"text": "조사 절반 기록해둘게. "}
-event: ui      data: {"type": "replan_card", "ref": {"proposal_id": 12}}   // 프론트는 ref로 서버 검증 데이터를 조회해 렌더링
-event: done    data: {"conversation_id": 7, "message_id": 31}
-event: error   data: {"detail": "..."}
+```json
+{"conversation_id":7,"message":"이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘."}
 ```
-- `ui.type` 후보: `goal_card` · `roadmap` · `task_card` · `replan_card` · `memory_panel` · `review_panel` · `calendar_view` (아키텍처의 UI 컴포넌트와 1:1).
-- 카드에 들어가는 실제 데이터는 응답에 싣지 않고 `ref`의 ID로 조회한다(채팅·카드·로드맵이 같은 데이터를 참조).
-- 정확한 이벤트 형식은 F·B2가 구현 전에 합의하고 이 문서를 갱신한다.
+
+### 기본 응답 — application/json
+
+MVP 기본 방식이다. B2는 답변과 UI 블록을 함께 반환한다. 카드가 없으면 `ui_blocks`는 `[]`다.
+
+```json
+{
+  "conversation_id":7,
+  "message_id":31,
+  "content":"이번 주에 쓸 수 있는 시간은 4시간이네요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
+  "ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}]
+}
+```
+
+- `message_id`는 저장된 AI 응답 메시지의 ID다. 대화를 다시 열면 `GET /conversations/7/messages`가 같은 `content`와 `ui_blocks`를 반환한다.
+- `replan_card`는 저장된 `pending` 조정안을 가리킨다. 프론트는 `GET /proposals/12`로 상태·예상 영향을 읽어서 표시한다. 승인·거절 후에는 같은 ID를 다시 조회한다.
+- 아직 저장하지 않은 목표 초안은 채팅 본문에 표시하고 사용자의 확정을 받는다. 저장 후 받은 `goal_id`로 목표 카드를 연다.
+
+| `ui.type` | `ref` 예시 | 프론트가 조회할 데이터 |
+| --- | --- | --- |
+| `goal_card` | `{"goal_id":1}` | `GET /goals/1` |
+| `roadmap` | `{"goal_id":1}` | `GET /goals/1/roadmap` |
+| `task_card` | `{"task_id":2}` | `GET /tasks/2` |
+| `replan_card` | `{"proposal_id":12}` | `GET /proposals/12` |
+| `memory_panel` | `{}` | `GET /memories` |
+| `review_panel` | `{"week_start":"2026-11-23"}` | `GET /reviews/weekly?week=2026-11-23` |
+| `calendar_view` | `{"view":"week","start":"2026-11-23"}` | `GET /calendar?view=week&start=2026-11-23` |
+
+### 선택 응답 — text/event-stream
+
+F와 B2가 스트리밍을 활성화한 경우 프론트는 `Accept: text/event-stream`으로 요청한다. 기본 JSON 요청은 `Accept: application/json`을 사용한다.
+
+```text
+event: delta
+data: {"text":"이번 주 작업을 조정하는 안을 만들었어요."}
+
+event: ui
+data: {"type":"replan_card","ref":{"proposal_id":12}}
+
+event: done
+data: {"conversation_id":7,"message_id":31}
+
+```
+
+- F는 `delta.text`를 순서대로 이어 붙이고 `ui`를 받을 때마다 `ui_blocks`에 추가한다. `done`을 받으면 해당 응답이 완료된다.
+- 스트림을 연 뒤 실패하면 `error` 이벤트의 데이터로 `{"detail":"응답을 완료하지 못했습니다."}`를 보내고 종료한다. 실패한 동작을 완료로 표시하지 않는다.
+- 학교 AI API 연동 시에는 전체 응답을 한 번에 받는 JSON 방식부터 검증한다. 학교 API의 스트리밍 지원 여부와 F·B2 합의에 따라 선택 방식을 활성화한다.
