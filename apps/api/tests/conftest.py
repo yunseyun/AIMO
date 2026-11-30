@@ -14,12 +14,17 @@ def anyio_backend():
 
 
 @pytest.fixture
-async def db(tmp_path) -> AsyncIterator[AsyncSession]:
+async def session_factory(tmp_path) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
     """테스트마다 새 SQLite 파일 DB (외래 키 검사 활성)."""
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'test.db'}")
     enable_sqlite_foreign_keys(engine.sync_engine)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    async with async_sessionmaker(bind=engine, expire_on_commit=False)() as session:
-        yield session
+    yield async_sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     await engine.dispose()
+
+
+@pytest.fixture
+async def db(session_factory) -> AsyncIterator[AsyncSession]:
+    async with session_factory() as session:
+        yield session

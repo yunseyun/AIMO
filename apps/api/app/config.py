@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     enable_dev_routes: bool = False
 
+    # Supabase 인증. SUPABASE_URL은 JWKS(비대칭 서명 키) 조회와 발급자(iss) 검증에,
+    # SUPABASE_JWT_SECRET은 HS256(레거시 공유 시크릿) 서명 검증에 쓴다.
+    supabase_url: str = ""
+    supabase_jwt_secret: str = ""
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

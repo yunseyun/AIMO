@@ -7,6 +7,8 @@ pydantic-settings==2.16.3
 # DB 드라이버: 로컬 SQLite(비동기) / Supabase PostgreSQL(psycopg 3, 동기·비동기 공용)
 aiosqlite==0.22.1
 psycopg[binary]==3.3.9
+# 인증: Supabase JWT 검증 (crypto = ES256·RS256 JWKS)
+pyjwt[crypto]==2.15.1
 
 # test
 pytest==9.2.0
