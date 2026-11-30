@@ -7,20 +7,20 @@
 
 | 엔티티 | 설명 | 주요 필드 | 상태 |
 |---|---|---|---|
-| `User` | 사용자 (Supabase 인증 ID와 연결) | name, (auth id), plan_version | 확정(최소, plan_version은 초안) |
+| `User` | 사용자 (Supabase 인증 ID와 연결) | name, (auth id), plan_version | 확정(최소) |
 | `Semester` | 학기 기간 | user_id, name, start_date, end_date | 초안 |
 | `Goal` | 학기 목표 | user_id, semester_id, title, description, completion_criteria, deadline(NULL=미확정), status | 확정(semester_id는 초안) |
 | `Milestone` | 월별 중간 결과물 | goal_id, title, month_index, status | 확정 |
 | `Task` | 가까운 실행 작업 | goal_id, milestone_id, title, week_start(작업을 배정한 주의 월요일 날짜, 미배정 시 null), est_minutes, done_criteria, status, progress_percent | 확정 |
-| `AvailabilityPattern` | 온보딩 기본 패턴(평일·주말 하루 가용 시간) | user_id, weekday_minutes, weekend_minutes | 초안 |
-| `WeeklyAvailability` | 주차별 가용 시간. 사용자·주차마다 한 행 | user_id, week_start, minutes, source(`pattern`/`last_week`/`user`/`chat`), confirmed | 확정(minutes) · 초안(source·confirmed) |
+| `AvailabilityPattern` | 온보딩 기본 패턴(평일·주말 하루 가용 시간) | user_id, weekday_minutes, weekend_minutes | 확정 |
+| `WeeklyAvailability` | 주차별 가용 시간. 사용자·주차마다 한 행 | user_id, week_start, minutes, source(`pattern`/`last_week`/`user`/`chat`), confirmed | 확정 |
 | `Constraint` | 고정 일정(수업·알바·팀플) | user_id, kind, (요일·시간) | 초안 |
 | `ProgressEvent` | 실행 기록(이력) | task_id, status, percent, note, **reason(사용자가 직접 말한 사유)**, actual_minutes(알 때만), performed_on(한국 날짜), recorded_at(UTC), corrects_event_id | 확정(actual_minutes·corrects_event_id는 초안) |
-| `ChangeProposal` | 재계획 조정안(작업 재배치만) | week_start, base_plan_version, status, reason, changes(JSON), impact(JSON) | 확정(base_plan_version은 초안) |
+| `ChangeProposal` | 재계획 조정안(작업 재배치만) | week_start, base_plan_version, status, reason, changes(JSON), impact(JSON) | 확정 |
 | `ChangeLog` | 승인되어 반영된 변경 이력 | proposal_id, task_id, field, before, after | 확정 |
 | `Conversation` / `Message` | 대화 기록과 세션 상태(무엇을 가리켰는지, 확정 안 된 제안) | user_id, role, content, ui_blocks, proposal_id | 초안 |
 | `Memory` | 개인화 기억 | user_id, kind(`stated`/`inferred`), content, source, evidence, sample_size, status(활성/꺼짐), last_confirmed_at, scope | 초안 |
-| `RewardTarget` / `RewardTransaction` | 도토리 보상 대상과 지급·회수 거래 원장 | reward_type, target_id (**UNIQUE**) / cause_event_id, minutes_delta, acorn_delta | 초안 |
+| `RewardTarget` / `RewardTransaction` | 도토리 보상 대상과 지급·회수 거래 원장 | reward_type, target_id (**UNIQUE**) / cause_event_id, minutes_delta, acorn_delta | 확정 |
 | `WeeklyReview` | 주간·학기 리포트(수치 + 서술 + 근거 참조) | user_id, period, metrics(JSON), narrative, references | 초안 |
 
 ## 상태값

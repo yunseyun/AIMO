@@ -67,7 +67,7 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/tasks?week_start=&status=&unassigned=` | 지정한 주에 배정된 작업 목록. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. `status`를 지정하면 해당 상태의 작업만 반환한다. `unassigned=true`이면 주 미배정 작업(`week_start = null`)만 반환하며 `week_start`와 함께 보내면 `422`다(초안). | F, B2 | 확정(`unassigned`는 초안) |
+| GET | `/tasks?week_start=&status=&unassigned=` | 지정한 주에 배정된 작업 목록. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. `status`를 지정하면 해당 상태의 작업만 반환한다. `unassigned=true`이면 주 미배정 작업(`week_start = null`)만 반환하며 `week_start`와 함께 보내면 `422`다. | F, B2 | 확정 |
 | POST | `/tasks/{id}/progress` | 실행 기록: `done` · `partial` · `postponed` · `skipped` | B2, F | 확정 |
 | GET | `/tasks/{id}/progress` | 해당 작업의 실행·정정 이력을 발생 순서대로 반환한다. 이력이 없으면 `[]`다. | F, B2 | 초안 |
 | POST | `/tasks/{id}/progress/{event_id}/corrections` | 같은 작업의 실행 기록을 정정한다. 원래 이벤트를 보존하고 정정 이벤트를 추가한다. | F, B2 | 초안 |
@@ -78,10 +78,10 @@ Swagger: `{API_URL}/docs`
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | GET | `/load?week_start=` | 지정한 주의 남은 작업량과 사용 가능 시간을 계산한다. 해당 주의 가용 시간 행이 없으면 지난주 확정값 또는 기본 패턴 합계로 제안값(`confirmed=false`)을 만든 뒤 계산한다. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. | F, B2 | 확정 |
-| PUT | `/availability` | 지정한 주의 가용 시간을 확정 값으로 저장한다. 요청 본문 예시 `{"week_start":"2026-11-23","available_minutes":480,"source":"user"}`. `week_start`는 가용 시간이 적용되는 주의 월요일 날짜(`YYYY-MM-DD`)이며, 생략하면 사용자 시간대 기준 이번 주 월요일로 저장한다. `source`는 `user`(직접 입력)·`chat`(대화) 중 하나다. | F, B2 | 확정(`source`·`confirmed`는 초안) |
-| GET/PUT | `/availability-pattern` | 온보딩에서 받은 기본 패턴 `{weekday_minutes, weekend_minutes}` 조회·저장 | F | 초안 |
-| POST | `/availability/{week_start}/confirm` | [좋아]. 제안값(`confirmed=false`)을 그대로 확정한다. | F | 초안 |
-| POST | `/availability/{week_start}/undo` | [실행 취소]. 해당 주의 직전 값·출처·확인 상태를 복원한다. 이후 변경이 있으면 `409`. | F, B2 | 초안 |
+| PUT | `/availability` | 지정한 주의 가용 시간을 확정 값으로 저장한다. 요청 본문 예시 `{"week_start":"2026-11-23","available_minutes":480,"source":"user"}`. `week_start`는 가용 시간이 적용되는 주의 월요일 날짜(`YYYY-MM-DD`)이며, 생략하면 사용자 시간대 기준 이번 주 월요일로 저장한다. `source`는 `user`(직접 입력)·`chat`(대화) 중 하나다. | F, B2 | 확정 |
+| GET/PUT | `/availability-pattern` | 온보딩에서 받은 기본 패턴 `{weekday_minutes, weekend_minutes}` 조회·저장 | F | 확정 |
+| POST | `/availability/{week_start}/confirm` | [좋아]. 제안값(`confirmed=false`)을 그대로 확정한다. | F | 확정 |
+| POST | `/availability/{week_start}/undo` | [실행 취소]. 해당 주의 직전 값·출처·확인 상태를 복원한다. 이후 변경이 있으면 `409`. | F, B2 | 확정 |
 | GET/POST/PATCH/DELETE | `/constraints` | 고정 일정(수업·알바·팀플) 관리 | F, B2 | 초안 |
 | GET | `/calendar?view=week&start=` | 주/월 단위 시간 배치 (CalendarView용) | F | 초안 |
 
@@ -91,7 +91,7 @@ Swagger: `{API_URL}/docs`
 | --- | --- | --- | --- | --- |
 | POST | `/proposals` | 조정안 생성 (`pending`, 영향 `impact` 계산 포함) | B2 | 확정 |
 | GET | `/proposals/{id}` | 조정안 조회 (ReplanCard 렌더링용) | F | 확정 |
-| POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정(버전 검사는 초안) |
+| POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정 |
 | POST | `/proposals/{id}/reject` | 거절 | F | 확정 |
 | GET | `/proposals/{id}/logs` | 변경 이력 조회 | F | 확정 |
 
