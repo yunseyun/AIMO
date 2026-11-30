@@ -1,8 +1,19 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import health
+from app.routers import goals, health, semesters
+
+
+async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """422도 공통 오류 형식 {"detail": "메시지"}로 반환한다."""
+    first = exc.errors()[0] if exc.errors() else {}
+    loc = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
+    msg = first.get("msg", "").removeprefix("Value error, ")
+    detail = f"입력 값이 올바르지 않습니다. ({loc}: {msg})" if loc else f"입력 값이 올바르지 않습니다. ({msg})"
+    return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
 
 
 def create_app() -> FastAPI:
@@ -18,8 +29,11 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.add_exception_handler(RequestValidationError, _validation_error)
 
     app.include_router(health.router)
+    app.include_router(semesters.router)
+    app.include_router(goals.router)
     return app
 
 

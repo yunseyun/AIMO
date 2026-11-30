@@ -1,0 +1,90 @@
+from collections.abc import Sequence
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.errors import ConflictError, NotFoundError
+from app.models import Goal, Milestone, Task
+from app.repositories import goal_repository, semester_repository
+from app.schemas.goal import GoalCreate, GoalOut, MilestoneWithTasks, RoadmapOut, TaskOut
+from app.utils.time import today_kst
+
+GOAL_NOT_FOUND = "목표를 찾을 수 없습니다."
+
+
+async def create_goal(db: AsyncSession, user_id: str, data: GoalCreate) -> Goal:
+    """사용자가 확정한 목표·마일스톤·작업을 한 트랜잭션으로 저장한다. 하나라도 실패하면 아무것도 저장하지 않는다."""
+    async with db.begin():
+        semester = await semester_repository.find_current(db, user_id, today_kst())
+        if semester is None:
+            raise ConflictError("목표를 저장할 학기를 먼저 설정하거나 선택해 주세요.")
+
+        goal = Goal(
+            user_id=user_id,
+            semester_id=semester.id,
+            title=data.title,
+            description=data.description,
+            completion_criteria=data.completion_criteria,
+            deadline=data.deadline,  # 없으면 NULL. 학기 종료일을 자동으로 넣지 않는다
+        )
+        await goal_repository.add_all(db, [goal])
+
+        milestones = [
+            Milestone(goal_id=goal.id, title=m.title, month_index=m.month_index,
+                      completion_criteria=m.completion_criteria)
+            for m in data.milestones
+        ]
+        await goal_repository.add_all(db, milestones)
+
+        tasks = [
+            Task(
+                goal_id=goal.id,
+                milestone_id=milestones[t.milestone_index].id if t.milestone_index is not None else None,
+                title=t.title,
+                est_minutes=t.est_minutes,
+                done_criteria=t.done_criteria,
+                week_start=t.week_start,
+            )
+            for t in data.tasks
+        ]
+        await goal_repository.add_all(db, tasks)
+    return goal
+
+
+async def list_goals(db: AsyncSession, user_id: str) -> Sequence[Goal]:
+    async with db.begin():
+        return await goal_repository.list_goals(db, user_id)
+
+
+async def get_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
+    async with db.begin():
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+    if goal is None:
+        raise NotFoundError(GOAL_NOT_FOUND)
+    return goal
+
+
+async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOut:
+    async with db.begin():
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+        if goal is None:
+            raise NotFoundError(GOAL_NOT_FOUND)
+        milestones = await goal_repository.list_milestones(db, goal.id)
+        tasks = await goal_repository.list_tasks(db, goal.id)
+
+    by_milestone: dict[int, list[TaskOut]] = {m.id: [] for m in milestones}
+    unassigned: list[TaskOut] = []
+    for t in tasks:
+        out = TaskOut.model_validate(t)
+        (by_milestone[t.milestone_id] if t.milestone_id is not None else unassigned).append(out)
+
+    return RoadmapOut(
+        goal=GoalOut.model_validate(goal),
+        milestones=[
+            MilestoneWithTasks(
+                id=m.id, goal_id=m.goal_id, title=m.title, month_index=m.month_index,
+                completion_criteria=m.completion_criteria, status=m.status, tasks=by_milestone[m.id],
+            )
+            for m in milestones
+        ],
+        unassigned_tasks=unassigned,
+    )
