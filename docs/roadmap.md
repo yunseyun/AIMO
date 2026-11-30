@@ -42,7 +42,7 @@
 
 ## 구현 현황
 
-기준 시점: **백엔드 앱 기반(#12)·핵심 모델과 Alembic(#13)·인증(#14)·학기·목표 API(#17)까지 구현됨.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
+기준 시점: **백엔드 앱 기반(#12)·핵심 모델과 Alembic(#13)·인증(#14)·학기·목표 API(#17)·작업 API(#29)까지 구현됨.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
@@ -52,7 +52,7 @@
 | Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
 | 인증 (Supabase JWT 검증) | 완료 | #14 — `deps.get_current_user_id`, 첫 인증 시 `User` 생성. 실제 Supabase 프로젝트 토큰으로는 미검증 |
 | 학기(Semester) 관리 | 부분 완료 | #17 — `POST /semesters`, `GET /semesters/current`. 학기 수정은 미구현 |
-| 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. 개별 추가·수정·달성 확인은 미구현 |
+| 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. 목표·마일스톤 수정·추가, 달성 확인은 미구현 |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 미구현 | |
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 미구현 | |
 | 재계획(조정안 → 승인/거절 → 이력) | 미구현 | 핵심 마일스톤(Phase 5) |
