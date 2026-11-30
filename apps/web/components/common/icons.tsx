@@ -1,25 +1,31 @@
 import type { SVGProps } from "react";
 
-/*
- * 도토리·AI 반짝이 아이콘.
- * TODO: 가이드 §7.2에 따라 프로토타입(AIMO_prototype.html)의 ACORN, SPARK 상수로 교체한다.
- * 지금은 같은 크기·색 규칙을 따르는 임시 도형이다.
- */
+/* 도토리·AI 반짝이 아이콘. AIMO_prototype.html의 ACORN, SPARK 상수를 옮겼다 (가이드 §7.2). */
 
 export function AcornIcon(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true" {...props}>
-      <path d="M12 3.2c.4 0 .7.3.7.7v1.3c3.6.3 6.5 2.3 6.5 4.6 0 .5-.4.9-.9.9H5.7c-.5 0-.9-.4-.9-.9 0-2.3 2.9-4.3 6.5-4.6V3.9c0-.4.3-.7.7-.7Z" fill="var(--color-acorn-deep)" />
-      <path d="M6.2 12h11.6c0 4.6-2.6 8.3-5.8 8.8-3.2-.5-5.8-4.2-5.8-8.8Z" fill="var(--color-acorn)" />
+    <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden="true" {...props}>
+      <path d="M3.2 6.6h9.6c0 4-2.1 7.6-4.8 7.6S3.2 10.6 3.2 6.6z" fill="var(--color-acorn)" />
+      <path d="M2.4 6.8C2.4 4.2 5 2.9 8 2.9s5.6 1.3 5.6 3.9z" fill="var(--color-acorn-deep)" />
+      <path d="M8 3V1.2" stroke="var(--color-acorn-deep)" strokeWidth={1.5} strokeLinecap="round" />
     </svg>
   );
 }
 
-export function SparkIcon(props: SVGProps<SVGSVGElement>) {
+/** 색은 currentColor를 따른다. 기본 violet */
+export function SparkIcon({ className, ...props }: SVGProps<SVGSVGElement>) {
   return (
-    <svg viewBox="0 0 24 24" width={18} height={18} aria-hidden="true" {...props}>
-      <path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5Z" fill="var(--color-violet)" />
-      <path d="M19 15.5c.2 1.7 1.1 2.6 2.8 2.8-1.7.2-2.6 1.1-2.8 2.8-.2-1.7-1.1-2.6-2.8-2.8 1.7-.2 2.6-1.1 2.8-2.8Z" fill="var(--color-lav)" />
+    <svg
+      viewBox="0 0 20 20"
+      width={18}
+      height={18}
+      fill="currentColor"
+      aria-hidden="true"
+      className={className ?? "text-violet"}
+      {...props}
+    >
+      <path d="M10 1.8c.5 3.9 2.3 5.7 6.2 6.2-3.9.5-5.7 2.3-6.2 6.2-.5-3.9-2.3-5.7-6.2-6.2 3.9-.5 5.7-2.3 6.2-6.2z" />
+      <path d="M15.6 13.2c.2 1.6 1 2.4 2.6 2.6-1.6.2-2.4 1-2.6 2.6-.2-1.6-1-2.4-2.6-2.6 1.6-.2 2.4-1 2.6-2.6z" opacity=".55" />
     </svg>
   );
 }
