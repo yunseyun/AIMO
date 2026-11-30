@@ -22,6 +22,7 @@ Swagger: `{API_URL}/docs`
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
 - `Proposal.status`: `pending` · `approved` · `rejected`
 - `Memory.kind`: `stated` · `inferred` (초안)
+- `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (초안, 상황별 의미와 포즈는 `docs/character-guide.md`)
 
 ## 엔드포인트
 
@@ -341,12 +342,14 @@ MVP 기본 방식이다. B2는 답변과 UI 블록을 함께 반환한다. 카�
   "conversation_id":7,
   "message_id":31,
   "content":"이번 주에 쓸 수 있는 시간은 4시간이네요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
-  "ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}]
+  "ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}],
+  "mascot":{"state":"adjust"}
 }
 ```
 
 - `message_id`는 저장된 AI 응답 메시지의 ID다. 대화를 다시 열면 `GET /conversations/7/messages`가 같은 `content`와 `ui_blocks`를 반환한다.
 - `replan_card`는 저장된 `pending` 조정안을 가리킨다. 프론트는 `GET /proposals/12`로 상태·예상 영향을 읽어서 표시한다. 승인·거절 후에는 같은 ID를 다시 조회한다.
+- `mascot`은 캐릭터 상태 키를 담는 선택 필드다. 캐릭터 반응이 없으면 생략하거나 `null`이다. 값은 위 `mascot.state` 목록을 따른다.
 - 아직 저장하지 않은 목표 초안은 채팅 본문에 표시하고 사용자의 확정을 받는다. 저장 후 받은 `goal_id`로 목표 카드를 연다.
 
 | `ui.type` | `ref` 예시 | 프론트가 조회할 데이터 |
@@ -370,11 +373,15 @@ data: {"text":"이번 주 작업을 조정하는 안을 만들었어요."}
 event: ui
 data: {"type":"replan_card","ref":{"proposal_id":12}}
 
+event: mascot
+data: {"state":"adjust"}
+
 event: done
 data: {"conversation_id":7,"message_id":31}
 
 ```
 
 - F는 `delta.text`를 순서대로 이어 붙이고 `ui`를 받을 때마다 `ui_blocks`에 추가한다. `done`을 받으면 해당 응답이 완료된다.
+- `mascot`(JSON 필드·SSE 이벤트 공통)은 상태가 바뀌는 순간에만, 응답당 최대 1번, 기록·지급 같은 도구 호출이 성공한 뒤에만 보낸다. 대기(`thinking`)·빈 화면(`idle`)·오류(`error`)처럼 프론트가 스스로 아는 상태는 서버가 보내지 않는다. 상황별 의미와 포즈는 `docs/character-guide.md`를 따른다.
 - 스트림을 연 뒤 실패하면 `error` 이벤트의 데이터로 `{"detail":"응답을 완료하지 못했습니다."}`를 보내고 종료한다. 실패한 동작을 완료로 표시하지 않는다.
 - 학교 AI API 연동 시에는 전체 응답을 한 번에 받는 JSON 방식부터 검증한다. 학교 API의 스트리밍 지원 여부와 F·B2 합의에 따라 선택 방식을 활성화한다.
