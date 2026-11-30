@@ -15,7 +15,7 @@ Swagger: `{API_URL}/docs`
 - **생략과 null(초안)** — `PATCH`에서 생략한 필드는 기존 값을 유지한다. 명시적인 `null`은 비우기를 허용한 필드에서만 받는다. 예를 들어 `deadline: null`은 마감 미정이고, `available_minutes: 0`은 가용 시간이 실제로 0분이라는 뜻이다.
 - **성공 응답(초안)** — 단건 조회·수정·승인·거절은 `200`과 JSON 객체, 목록 조회는 `200`과 JSON 배열을 반환한다. 목록이 비어 있으면 `[]`다. 생성은 `201`과 생성 결과를 반환한다. 본문 없는 삭제 성공은 `204`다. 로드맵·부하처럼 여러 값을 묶어 주는 조회는 각 절에 정의한 객체를 반환한다.
 - **오류** — `{"detail":"메시지"}` 형식을 사용한다. 인증 실패는 `401`, 리소스 없음 또는 다른 사용자 소유는 `404`, 이미 처리한 요청이나 현재 상태와 충돌하는 요청은 `409`, 필드 값·날짜·참조 형식 오류는 `422`다.
-- **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 `POST /goals`를 호출한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적은 실행 기록 API로 바로 저장할 수 있다.
+- **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 `POST /goals`를 호출한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적과 이번 주 가용 시간은 실행 기록 API와 `PUT /availability`로 바로 저장하고 [실행 취소]를 제공한다. 조정안에는 작업 재배치만 담는다(`docs/AIMO-S03-policy.md` 9번).
 
 ## 상태 값
 
@@ -67,18 +67,21 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/tasks?week_start=&status=` | 지정한 주에 배정된 작업 목록. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. `status`를 지정하면 해당 상태의 작업만 반환한다. | F, B2 | 확정 |
+| GET | `/tasks?week_start=&status=&unassigned=` | 지정한 주에 배정된 작업 목록. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. `status`를 지정하면 해당 상태의 작업만 반환한다. `unassigned=true`이면 주 미배정 작업(`week_start = null`)만 반환하며 `week_start`와 함께 보내면 `422`다(초안). | F, B2 | 확정(`unassigned`는 초안) |
 | POST | `/tasks/{id}/progress` | 실행 기록: `done` · `partial` · `postponed` · `skipped` | B2, F | 확정 |
 | GET | `/tasks/{id}/progress` | 해당 작업의 실행·정정 이력을 발생 순서대로 반환한다. 이력이 없으면 `[]`다. | F, B2 | 초안 |
 | POST | `/tasks/{id}/progress/{event_id}/corrections` | 같은 작업의 실행 기록을 정정한다. 원래 이벤트를 보존하고 정정 이벤트를 추가한다. | F, B2 | 초안 |
-| POST | `/tasks/{id}/progress/{event_id}/restore` | 정정 이벤트가 대체했던 값을 다시 적용하고 복구 이벤트를 남긴다. | F, B2 | 초안 |
+| POST | `/tasks/{id}/progress/{event_id}/undo` | [실행 취소]. 지정한 기록이 대체했던 값을 다시 적용하고 취소 이벤트를 남긴다. | F, B2 | 초안 |
 
 ### 일정 · 가용 시간
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/load?week_start=` | 지정한 주의 남은 작업량과 사용 가능 시간을 계산한다. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. | F, B2 | 확정 |
-| PUT | `/availability` | 지정한 주의 가용 시간을 저장한다. 요청 본문 예시 `{"week_start":"2026-11-23","available_minutes":480}`. `week_start`는 가용 시간이 적용되는 주의 월요일 날짜(`YYYY-MM-DD`)이며, 생략하면 사용자 시간대 기준 이번 주 월요일로 저장한다. | F, B2 | 확정 |
+| GET | `/load?week_start=` | 지정한 주의 남은 작업량과 사용 가능 시간을 계산한다. 해당 주의 가용 시간 행이 없으면 지난주 확정값 또는 기본 패턴 합계로 제안값(`confirmed=false`)을 만든 뒤 계산한다. `week_start`는 조회할 주의 월요일 날짜(`YYYY-MM-DD`)를 쿼리로 전달하며, 생략하면 사용자 시간대 기준 이번 주 월요일을 사용한다. | F, B2 | 확정 |
+| PUT | `/availability` | 지정한 주의 가용 시간을 확정 값으로 저장한다. 요청 본문 예시 `{"week_start":"2026-11-23","available_minutes":480,"source":"user"}`. `week_start`는 가용 시간이 적용되는 주의 월요일 날짜(`YYYY-MM-DD`)이며, 생략하면 사용자 시간대 기준 이번 주 월요일로 저장한다. `source`는 `user`(직접 입력)·`chat`(대화) 중 하나다. | F, B2 | 확정(`source`·`confirmed`는 초안) |
+| GET/PUT | `/availability-pattern` | 온보딩에서 받은 기본 패턴 `{weekday_minutes, weekend_minutes}` 조회·저장 | F | 초안 |
+| POST | `/availability/{week_start}/confirm` | [좋아]. 제안값(`confirmed=false`)을 그대로 확정한다. | F | 초안 |
+| POST | `/availability/{week_start}/undo` | [실행 취소]. 해당 주의 직전 값·출처·확인 상태를 복원한다. 이후 변경이 있으면 `409`. | F, B2 | 초안 |
 | GET/POST/PATCH/DELETE | `/constraints` | 고정 일정(수업·알바·팀플) 관리 | F, B2 | 초안 |
 | GET | `/calendar?view=week&start=` | 주/월 단위 시간 배치 (CalendarView용) | F | 초안 |
 
@@ -88,7 +91,7 @@ Swagger: `{API_URL}/docs`
 | --- | --- | --- | --- | --- |
 | POST | `/proposals` | 조정안 생성 (`pending`, 영향 `impact` 계산 포함) | B2 | 확정 |
 | GET | `/proposals/{id}` | 조정안 조회 (ReplanCard 렌더링용) | F | 확정 |
-| POST | `/proposals/{id}/approve` | 승인 → 작업·가용 시간 실제 반영 + 변경 이력 | F | 확정 |
+| POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정(버전 검사는 초안) |
 | POST | `/proposals/{id}/reject` | 거절 | F | 확정 |
 | GET | `/proposals/{id}/logs` | 변경 이력 조회 | F | 확정 |
 
@@ -217,10 +220,11 @@ Swagger: `{API_URL}/docs`
 `POST /tasks/2/progress` 요청 예시
 
 ```json
-{"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null}
+{"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null,"performed_on":"2026-11-23"}
 ```
 
-- `percent`는 지금까지의 전체 진행률이다. 기존 계약에서 `partial`의 생략 기본값은 50, `done`은 100이다. B2는 “조금 했어”처럼 비율이 모호한 발화를 임의로 50%로 기록하지 않는다.
+- `percent`는 지금까지의 전체 진행률이다. `partial`은 1~99 정수 `percent`가 필수이며, 누락되거나 범위를 벗어나면 `422`다. AI와 수동 입력에 같은 검증을 적용한다. `done`은 생략 시 100이다. B2는 “조금 했어”처럼 비율이 모호하면 기록 전에 한 번 확인한다.
+- `performed_on`은 사용자가 실제로 작업한 한국 날짜다. 생략하면 입력 당시 한국 날짜를 쓴다. “어제 했어”라면 B2가 어제 날짜를 보낸다. 서버는 접수 시각을 `recorded_at`(UTC)으로 따로 저장한다.
 - `postponed`·`skipped`는 기존 진행률을 유지한다. `reason`에는 사용자가 말한 사유만 담는다. 실제 소요 시간을 모르면 `actual_minutes`는 `null`이다.
 - 성공 응답 예시(`201`). `task`에는 갱신한 작업을 반환한다.
 
@@ -231,7 +235,7 @@ Swagger: `{API_URL}/docs`
 `GET /tasks/2/progress` 응답 예시(`200`, 초안)
 
 ```json
-[{"id":5,"task_id":2,"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null,"occurred_at":"2026-11-23T05:30:00Z","corrects_event_id":null}]
+[{"id":5,"task_id":2,"status":"partial","percent":50,"note":"조사 자료의 절반을 정리함","reason":"","actual_minutes":null,"performed_on":"2026-11-23","recorded_at":"2026-11-23T05:30:00Z","corrects_event_id":null}]
 ```
 
 사용자가 “절반이 아니라 70%였어”라고 정정하면 `POST /tasks/2/progress/5/corrections`에 다음 요청을 보낸다.
@@ -240,45 +244,51 @@ Swagger: `{API_URL}/docs`
 {"status":"partial","percent":70,"note":"사용자가 진행률을 70%로 정정"}
 ```
 
-- B1은 원래 이벤트 `5`를 보존하고 `corrects_event_id: 5`인 이벤트를 추가한다. 성공은 `201`과 등록 때와 같은 `{task, event_id}` 형식이다.
-- 방금 만든 정정 이벤트가 `6`이라면 `POST /tasks/2/progress/6/restore`에 `{}`를 보내 50%를 복구한다. B1은 `corrects_event_id: 6`인 새 이벤트를 추가하고 `201`과 `{task, event_id}`를 반환한다.
-- MVP 초안에서는 현재 상태를 만든 최신 유효 이벤트만 정정·복구할 수 있다. 이후 실적이 추가됐거나 이미 대체된 이벤트를 요청하면 `409`를 반환한다. 다른 작업에 속한 이벤트는 `404`다.
-- 이벤트 추가와 작업 현재 상태 갱신은 한 트랜잭션으로 처리한다.
+- B1은 원래 이벤트 `5`를 보존하고 `corrects_event_id: 5`인 이벤트를 추가한다. 정정 이벤트는 원래 `performed_on`을 유지하고 `recorded_at`만 새로 기록한다. 성공은 `201`과 등록 때와 같은 `{task, event_id}` 형식이다.
+- [실행 취소]: 방금 만든 정정 이벤트가 `6`이라면 `POST /tasks/2/progress/6/undo`에 `{}`를 보내 50%를 복구한다. B1은 `corrects_event_id: 6`인 새 이벤트를 추가하고 `201`과 `{task, event_id}`를 반환한다.
+- MVP 초안에서는 현재 상태를 만든 최신 유효 이벤트만 정정·취소할 수 있다. 이후 실적이 추가됐거나 이미 대체된 이벤트를 요청하면 `409`를 반환한다. 다른 작업에 속한 이벤트는 `404`다.
+- 이벤트 추가, 작업 현재 상태 갱신, 계획 버전 증가, 해당 시 도토리 누적 분·거래 기록은 한 트랜잭션으로 처리한다.
 
 ### GET /load 및 PUT /availability
 
-주간 가용 시간 최초 입력 예시 — `PUT /availability`
+주간 가용 시간 입력 예시 — `PUT /availability`
 
 ```json
-{"week_start":"2026-11-23","available_minutes":480}
+{"week_start":"2026-11-23","available_minutes":480,"source":"user"}
 ```
 
 성공 응답 예시(`200`, 초안)
 
 ```json
-{"week_start":"2026-11-23","available_minutes":480}
+{"week_start":"2026-11-23","available_minutes":480,"source":"user","confirmed":true}
 ```
+
+- 그 주 첫 접속 때 행이 없으면 서버가 지난주 확정값(`source=last_week`) 또는 기본 패턴 합계(`source=pattern`)로 `confirmed=false` 행을 만든다. 프론트는 “이번 주도 9시간으로 할까?”와 [좋아]·[바꿀래]를 표시한다.
+- [좋아]는 `POST /availability/2026-11-23/confirm`, [바꿀래]는 `PUT /availability`(`source=user`)로 처리한다. 대화로 바뀐 값은 `source=chat`으로 즉시 저장한다. 기본 패턴은 바꾸지 않는다.
+- 여유 비율은 서버 설정값 하나(MVP 20%)로 관리하며 요청·행에 저장하지 않는다.
 
 이번 주 부하 조회 예시 — `GET /load?week_start=2026-11-23`
 
 ```json
-{"available_minutes":480,"usable_minutes":384,"remaining_minutes":255,"overload_minutes":0,"feasible":true}
+{"available_minutes":480,"availability_source":"user","availability_confirmed":true,"usable_minutes":384,"remaining_minutes":255,"overload_minutes":0,"over_available_minutes":0,"load_status":"within","feasible":true}
 ```
 
 - 이 시연은 여유 시간 20%를 적용한다. 480분 중 계획에 쓸 수 있는 시간은 384분이다.
 - 작업 1은 완료, 작업 2는 90분 중 50% 완료, 작업 3은 120분 미착수, 작업 4는 90분 미착수다. 이번 주 남은 작업량은 `45 + 120 + 90 = 255분`이다.
-- 해당 주의 가용 시간 입력이 없으면 `available_minutes`, `usable_minutes`, `overload_minutes`, `feasible`은 `null`이다. `remaining_minutes`는 배정된 작업으로 계산한다.
+- `usable_minutes = floor(available_minutes × (1 − 여유 비율))`. `overload_minutes`는 배정 한도 대비 초과, `over_available_minutes`는 가용 시간 대비 초과다.
+- `load_status`: `within`(배정 한도 이하) · `using_buffer`(배정 한도 초과, 가용 시간 이하) · `needs_adjustment`(가용 시간 초과). 프론트는 `using_buffer`에 경고만, `needs_adjustment`에 조정 필요를 표시한다.
+- 제안값으로 계산했으면 `availability_confirmed: false`이고 프론트는 가용 시간 옆에 **확인 전**을 표시한다.
+- 지난주 값도 기본 패턴도 없는 첫 사용 상태에서만 `available_minutes`, `usable_minutes`, `overload_minutes`, `over_available_minutes`, `load_status`, `feasible`이 `null`이다. `remaining_minutes`는 배정된 작업으로 계산한다.
 - `available_minutes: 0`이면 가용 시간이 0분으로 확정된 상태다. 미입력과 구분한다.
 
 ### POST /proposals
 
-사용자가 “이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘”라고 하면 B2는 해당 주의 조정안을 요청한다. 이 흐름에서는 `PUT /availability`를 먼저 호출하지 않는다.
+사용자가 “이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘”라고 하면 B2는 먼저 `PUT /availability`로 240분(`source=chat`)을 즉시 기록한다. 그 값으로 다시 계산한 부하를 근거로 작업 재배치만 담은 조정안을 요청한다.
 
 ```json
 {
   "week_start":"2026-11-23",
-  "reason":"이번 주 가용 시간이 8시간에서 4시간으로 줄어듦",
-  "new_available_minutes":240,
+  "reason":"이번 주 가용 시간이 4시간으로 줄어 배정 한도를 63분 초과함",
   "changes":[{"task_id":4,"action":"postpone"}]
 }
 ```
@@ -290,20 +300,20 @@ Swagger: `{API_URL}/docs`
   "id":12,
   "status":"pending",
   "week_start":"2026-11-23",
-  "reason":"이번 주 가용 시간이 8시간에서 4시간으로 줄어듦",
-  "new_available_minutes":240,
+  "base_plan_version":7,
+  "reason":"이번 주 가용 시간이 4시간으로 줄어 배정 한도를 63분 초과함",
   "changes":[{"task_id":4,"action":"postpone"}],
   "impact":{
-    "current":{"available_minutes":480,"usable_minutes":384,"remaining_minutes":255,"overload_minutes":0,"feasible":true},
-    "after_availability_change":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":255,"overload_minutes":63,"feasible":false},
-    "after_proposal":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":165,"overload_minutes":0,"feasible":true}
+    "current":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":255,"overload_minutes":63,"over_available_minutes":15,"load_status":"needs_adjustment","feasible":false},
+    "after_proposal":{"available_minutes":240,"usable_minutes":192,"remaining_minutes":165,"overload_minutes":0,"over_available_minutes":0,"load_status":"within","feasible":true}
   }
 }
 ```
 
 - 지원 액션은 `postpone`과 `set_minutes`다. `set_minutes`에는 `new_est_minutes`가 필요하다. 지원하지 않는 액션이나 필수값 누락은 `422`다.
-- `postpone`은 작업을 `postponed`로 바꾸어 이번 주 남은 작업량에서 제외한다. 다음 주 월요일로 자동 배정하는 동작은 별도 계약이 필요하다.
-- `pending` 동안 작업과 가용 시간은 기존 값이다. 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 기존 480분과 작업 상태를 유지한다.
+- `postpone`은 작업을 `postponed`로 바꾸고 `week_start`를 `null`(미배정)로 만든다. 진행률과 실행 이력은 보존한다. 다음 주 재배정은 같은 작업에 새 `week_start`를 기록하며, 진행률 0%면 `todo`, 1~99%면 `partial`로 돌아간다.
+- `base_plan_version`은 조정안을 만들 때의 사용자 계획 버전이다. 서버는 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 버전을 올린다.
+- `pending` 동안 작업 배정은 기존 값이다(가용 시간 240분은 이미 기록됨). 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 작업 배정만 유지되고, 가용 시간 240분과 `needs_adjustment` 상태는 남는다. 가용 시간을 되돌리려면 별도로 `POST /availability/2026-11-23/undo`를 호출한다.
 - 마감·우선순위·범위 변경과 승인 후 되돌리기는 확장 항목이다. 현재 두 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다.
 
 ### 조정안 승인·거절 및 변경 이력
@@ -313,15 +323,16 @@ Swagger: `{API_URL}/docs`
 | `POST /proposals/12/approve` | `{}` | `200` `{"id":12,"status":"approved"}` |
 | `POST /proposals/12/reject` | `{}` | `200` `{"id":12,"status":"rejected"}` |
 
-- 승인 시 작업 변경, 해당 주 가용 시간 변경, 변경 이력 추가, 조정안 상태 변경을 한 트랜잭션으로 처리한다.
-- 이미 승인·거절한 제안을 다시 처리하면 `409`와 `{"detail":"이미 처리한 조정안입니다."}`를 반환한다.
+- 승인 시 현재 계획 버전과 `pending` 상태를 함께 확인한다. 일치하면 작업 변경, 계획 버전 증가, 변경 이력 추가, 조정안 상태 변경을 한 트랜잭션으로 처리한다.
+- 버전이 다르면 `409`와 `{"detail":"계획이 바뀌어 새 조정안이 필요해요."}`를 반환한다. B2는 최신 값으로 새 조정안을 만든다.
+- 같은 승인(또는 거절)을 다시 보내면 최초 처리 결과를 `200`으로 반환한다. 이미 거절한 조정안을 승인하거나 그 반대를 요청하면 `409`와 `{"detail":"이미 처리한 조정안입니다."}`다.
 
 승인 후 `GET /proposals/12/logs` 응답 예시(`200`)
 
 ```json
 [
   {"id":1,"proposal_id":12,"task_id":4,"field":"status","before":"todo","after":"postponed"},
-  {"id":2,"proposal_id":12,"task_id":null,"field":"available_minutes","before":"480","after":"240"}
+  {"id":2,"proposal_id":12,"task_id":4,"field":"week_start","before":"2026-11-23","after":null}
 ]
 ```
 
@@ -341,7 +352,7 @@ MVP 기본 방식이다. B2는 답변과 UI 블록을 함께 반환한다. 카�
 {
   "conversation_id":7,
   "message_id":31,
-  "content":"이번 주에 쓸 수 있는 시간은 4시간이네요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
+  "content":"이번 주 가용 시간을 4시간으로 기록했어요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
   "ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}],
   "mascot":{"state":"adjust"}
 }
