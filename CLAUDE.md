@@ -18,7 +18,7 @@
 - **Backend:** Python 3.11+ · FastAPI · SQLAlchemy 2.x · Alembic · Pydantic v2
 - **AI:** OpenAI Responses API + Function Calling (직접 호출). 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
 - **DB/Auth:** PostgreSQL + Supabase(인증). 로컬 개발 기본값은 SQLite.
-- **배포:** Vercel(web) + Render/Railway(api) + Supabase(DB)
+- **배포:** Vercel(web) + Render(api) + Supabase(DB)
 - **테스트:** pytest, Playwright
 - 자세한 구성·환경변수·배포·운영 → **[docs/architecture.md](docs/architecture.md)**
 
@@ -50,7 +50,8 @@ aimo/
 │     ├─ app/
 │     │  ├─ main.py · config.py · deps.py
 │     │  ├─ routers/       # 얇은 HTTP 계층
-│     │  ├─ services/      # 비즈니스 로직 (B1). AI는 여기 함수만 호출
+│     │  ├─ services/      # 비즈니스 로직·트랜잭션 (B1). AI는 여기 함수만 호출
+│     │  ├─ repositories/  # DB 조회·저장 (B1). 세션·user_id를 받아 사용
 │     │  ├─ models/        # SQLAlchemy
 │     │  ├─ schemas/       # Pydantic 입출력
 │     │  ├─ db/
@@ -61,7 +62,7 @@ aimo/
 └─ CLAUDE.md
 ```
 
-- **의존 방향:** `routers → services → models`. 라우터에 비즈니스 로직을 넣지 않는다.
+- **의존 방향:** `routers → services → repositories → models`. 라우터에 비즈니스 로직을 넣지 않는다.
 - **B2(AI)는 DB를 직접 수정하지 않는다.** 반드시 `services/` 함수를 호출한다.
 - 엔티티(SQLAlchemy 모델)를 응답으로 직접 노출하지 않고 `schemas/`로 변환한다.
 - 전체 규칙 → **[docs/conventions.md](docs/conventions.md)**
@@ -124,7 +125,7 @@ curl -X POST localhost:8000/dev/seed # 개발·테스트용 고정 시나리오 
 
 ## 8. 작업 시 주의
 
-- **미결정 항목을 임의로 구현하지 않는다.** 가용 시간 여유율, 주(week) 기준, 보상 수치, 습관 추론 기준 등은 [docs/open-decisions.md](docs/open-decisions.md)에서 "결정 필요" 상태다. 건드릴 때는 먼저 확인하고, 결정이 없으면 사용자에게 묻는다.
+- **미결정 항목을 임의로 구현하지 않는다.** 습관 추론 기준, AI 모델·비용 한도, 시간표 입력 범위, 계정 탈퇴 시 데이터 보존 등은 [docs/open-decisions.md](docs/open-decisions.md)에서 "결정 필요" 상태다. 여유율 20%·주 기준·도토리 수치는 확정됐으니 그 문서의 값대로 구현한다. 건드릴 때는 먼저 확인하고, 결정이 없으면 사용자에게 묻는다.
 - **문서-코드 정합성:** 문서는 목표 설계를 기준으로 쓰였다. 어떤 기능·API가 **실제로 구현돼 있는지**는 [docs/roadmap.md](docs/roadmap.md)의 구현 현황과 [docs/api-spec.md](docs/api-spec.md)의 상태 열, 그리고 코드로 확인한다. 구현 여부를 가정하지 않는다.
 - 기능을 구현·완료하면 `docs/roadmap.md`의 구현 현황과 `docs/api-spec.md`의 상태를 같은 PR에서 갱신한다.
 - 개발·테스트 전용 라우트(`/dev/*`)는 운영 환경에서 반드시 비활성화한다.

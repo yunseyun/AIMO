@@ -8,6 +8,7 @@ Frontend (Next.js) ──HTTPS──▶ Backend API (FastAPI)
                                 ├─ services  : 비즈니스 로직·검증·트랜잭션 (B1)
                                 ├─ agents    : 맥락 조회 → 의도 판단 → 도구 선택 → 결과 검증 (B2)
                                 │     └─ tools = services 함수 호출 (DB 직접 접근 금지)
+                                ├─ repositories : DB 조회·저장, 세션·user_id를 받아 사용 (B1)
                                 └─ models    : SQLAlchemy ─▶ PostgreSQL (Supabase)
 Auth: Supabase 인증 (프론트 로그인 → JWT → FastAPI가 검증)
 LLM : OpenAI Responses API + Function Calling
@@ -71,7 +72,7 @@ AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 
 
 ## 배포
 
-- web: Vercel / api: Render 또는 Railway / DB·인증: Supabase (프론트·백엔드·DB 분리 배포)
+- web: Vercel / api: Render / DB·인증: Supabase (프론트·백엔드·DB 분리 배포)
 - Render 기준: Root `apps/api`, Build `pip install -r requirements.txt`, Start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Health Check `/health`
 - 배포 전 체크: 마이그레이션 적용(`alembic upgrade head`), 환경변수, CORS 제한, `/dev/*` 비활성
 

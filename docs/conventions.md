@@ -2,7 +2,7 @@
 
 ## 백엔드 (FastAPI)
 
-- **계층:** `routers`(인증 의존성·요청 검증·서비스 호출·응답) → `services`(비즈니스 로직·트랜잭션) → `models`(DB). 라우터에 로직을 넣지 않는다.
+- **계층:** `routers`(인증 의존성·요청 검증·서비스 호출·응답) → `services`(비즈니스 로직·트랜잭션) → `repositories`(DB 조회·저장, 세션과 `user_id`를 인자로 받음) → `models`(DB). 라우터에 로직을 넣지 않는다.
 - **입출력은 Pydantic 스키마(`schemas/`)** 로 정의한다. SQLAlchemy 모델을 응답으로 직접 반환하지 않는다 (`response_model` 지정).
 - 모든 서비스 함수는 `(db, user_id, ...)` 를 받고, 소유권을 검사한다. 남의 데이터는 404. 인증이 필요한 라우트는 `Depends(get_current_user_id)`를 쓴다.
 - **상태 변경은 한 트랜잭션**으로 묶는다 (예: 작업 변경 + `ChangeLog` + 조정안 상태). 실패 시 `rollback`.

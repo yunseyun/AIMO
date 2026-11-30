@@ -55,7 +55,7 @@
 거절             → status=rejected, 작업 배정 유지 (기록한 실적·가용 시간은 유지)
 ```
 
-`changes[].action`: `postpone`(작업 상태를 postponed로, `week_start`는 null로) · `set_minutes`(예상 시간 변경, `new_est_minutes` 필요). 우선순위·범위·기한 변경 등은 합의 후 추가한다(`docs/open-decisions.md`).
+`changes[].action`: `postpone`(작업 상태를 postponed로, `week_start`는 null로) · `set_minutes`(예상 시간 변경, `new_est_minutes` 필요) · `assign_week`(지정한 주에 배정, `week_start` 필요. 미룬 작업은 진행률에 따라 `todo`/`partial`로 복귀). 우선순위·범위·기한 변경 등은 합의 후 추가한다(`docs/open-decisions.md`).
 
 ## 기억 (Memory)
 
