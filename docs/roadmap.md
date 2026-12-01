@@ -42,13 +42,13 @@
 
 ## 구현 현황
 
-기준 시점: **저장소에 문서만 있고 코드는 아직 없다.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
+기준 시점: **백엔드 앱 기반(#12)만 구현됨.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
-| FastAPI 앱·`/health`·CORS·설정 | 미구현 | Phase 1 시작점 |
+| FastAPI 앱·`/health`·CORS·설정 | 완료 | #12 — `app/main.py`, `config.py`, `db/session.py` (Alembic은 별도) |
 | Supabase 프로젝트·DB 연결·Alembic | 미구현 | |
 | 인증 (Supabase JWT 검증) | 미구현 | |
 | 학기(Semester) 관리 | 미구현 | |
