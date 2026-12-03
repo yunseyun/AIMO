@@ -1,5 +1,8 @@
 import { ApiError } from "@/lib/api/client";
-import type { ChatRequest, ChatResponse } from "@/types/api";
+import { withObjectParticle } from "@/lib/navigation";
+import { mockDb } from "@/mocks/db";
+import { recordProgress } from "@/mocks/tasks";
+import type { ChatRequest, ChatResponse, Task } from "@/types/api";
 
 /*
  * POST /chat Mock. 백엔드(B2)가 준비되기 전 화면 개발용이다.
@@ -15,6 +18,31 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type MockReply = Omit<ChatResponse, "conversation_id" | "message_id">;
 
+const weekTasks = () => mockDb().tasks.filter((t) => t.week_start === mockDb().weekStart);
+
+/**
+ * 메시지에서 이번 주 작업을 찾는다 (Mock 전용 단순 규칙).
+ * 1) 제목 전체가 들어 있거나(띄어쓰기 무시) 2) 제목의 두 글자 이상 단어가 2개 이상(한 단어 제목은 1개) 들어 있으면 그 작업.
+ */
+function matchWeekTask(text: string): Task | null {
+  const squash = (v: string) => v.replace(/\s+/g, "");
+  const tasks = weekTasks();
+  const whole = tasks.find((t) => squash(text).includes(squash(t.title)));
+  if (whole) return whole;
+
+  let best: Task | null = null;
+  let bestScore = 0;
+  for (const t of tasks) {
+    const words = t.title.split(" ").filter((w) => w.length >= 2);
+    const score = words.filter((w) => text.includes(w)).length;
+    if (score >= Math.min(2, words.length) && score > bestScore) {
+      best = t;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function pickReply(message: string): MockReply {
   const text = message.replace(/\s+/g, " ").trim();
 
@@ -27,24 +55,55 @@ function pickReply(message: string): MockReply {
       mascot: { state: "adjust" },
     };
   }
-  if (/절반|반쯤/.test(text)) {
+  const percentMatch = /절반|반쯤|(\d{1,3})\s*%/.exec(text);
+  if (percentMatch) {
+    const percent = percentMatch[1] ? Number(percentMatch[1]) : 50;
+    const task = matchWeekTask(text);
+    if (!task || percent < 1 || percent > 99) {
+      return {
+        content: "어떤 작업을 얼마나 했는지 알려줄래요? 예를 들어 \"유사 서비스 조사 절반 했어\"처럼 말해 주면 기록할게요.",
+        ui_blocks: [],
+        mascot: { state: "confused" },
+      };
+    }
+    recordProgress(task.id, { status: "partial", percent, note: text });
     return {
-      content: "유사 서비스 조사를 50%로 기록했어요. 남은 부분은 다음에 이어서 하면 돼요.",
-      ui_blocks: [{ type: "task_card", ref: { task_id: 2 } }],
+      content: `${task.title} 진행률을 ${percent}%로 기록했어요. 남은 부분은 다음에 이어서 하면 돼요.`,
+      ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
       mascot: { state: "progress" },
     };
   }
   if (/^(끝냈어|다 했어|완료)$/.test(text)) {
+    // 대상이 불명확하면 기록하지 않고 되묻는다 (service-policy 실행 기록 해석 규칙)
+    const open = weekTasks().filter((t) => t.status === "todo" || t.status === "partial");
     return {
-      content: "어떤 작업을 끝냈어요? 주제 후보 정리와 유사 서비스 조사 중에 골라 주세요.",
+      content: open.length
+        ? `어떤 작업을 끝냈어요? ${open.map((t) => t.title).join(", ")} 중에 알려 주세요.`
+        : "이번 주 작업은 모두 완료로 기록돼 있어요. 다른 일을 끝냈다면 알려 주세요.",
       ui_blocks: [],
       mascot: { state: "confused" },
     };
   }
   if (/끝냈어|다 했어/.test(text)) {
+    const task = matchWeekTask(text);
+    if (!task) {
+      return {
+        content: "이번 주 작업에서 찾지 못했어요. 어떤 작업인지 이름으로 다시 알려줄래요?",
+        ui_blocks: [],
+        mascot: { state: "confused" },
+      };
+    }
+    if (task.status === "done") {
+      return {
+        content: `${withObjectParticle(task.title)} 이미 완료로 기록해 두었어요.`,
+        ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
+        mascot: null,
+      };
+    }
+    recordProgress(task.id, { status: "done", note: text });
     return {
-      content: "주제 후보 3개 정리를 완료로 기록했어요.",
-      ui_blocks: [{ type: "task_card", ref: { task_id: 1 } }],
+      content: `${withObjectParticle(task.title)} 완료로 기록했어요.`,
+      ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
       mascot: { state: "recorded" },
     };
   }

@@ -6,6 +6,7 @@ import { SparkIcon } from "@/components/common/icons";
 import { MessageList } from "@/components/chat/MessageList";
 import { QuickChips } from "@/components/chat/QuickChips";
 import { useChat } from "@/hooks/useChat";
+import { useWeekTasks } from "@/hooks/useWeekPlan";
 import { USE_MOCK } from "@/lib/config";
 import { tabLabel, withObjectParticle, type AppView } from "@/lib/navigation";
 import { useUiStore } from "@/stores/ui-store";
@@ -23,6 +24,11 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const { messages, isWaiting, send, retry } = useChat();
   const [draft, setDraft] = useState("");
   const isEmpty = messages.length === 0 && !isWaiting;
+
+  // 이번 주 첫 미완료 작업으로 "○○ 끝냈어" 칩을 만든다 (레일과 같은 캐시).
+  const { data: weekTasks } = useWeekTasks();
+  const nextTask = weekTasks?.find((t) => t.status === "todo" || t.status === "partial");
+  const doneChip = nextTask ? `${nextTask.title} 끝냈어` : undefined;
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
@@ -96,7 +102,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
             <ArrowUp size={20} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </form>
-        <QuickChips onPick={send} disabled={isWaiting} />
+        <QuickChips onPick={send} disabled={isWaiting} leading={doneChip} />
       </div>
     </div>
   );

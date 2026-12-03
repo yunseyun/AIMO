@@ -18,8 +18,13 @@ const isOff = (t: Task) => t.status === "postponed" || t.status === "skipped";
  * - 부하: GET /load — 계산은 서버가 한다. 프론트는 표시만.
  * - 목표 이름: GET /goals (작업을 목표별로 묶을 때)
  */
+/** 이번 주 작업 목록 (GET /tasks). 레일·빠른 칩이 같은 캐시를 함께 쓴다. */
+export function useWeekTasks() {
+  return useQuery({ queryKey: queryKeys.tasks.week(), queryFn: () => getTasks() });
+}
+
 export function useWeekPlan() {
-  const weekTasks = useQuery({ queryKey: queryKeys.tasks.week(), queryFn: () => getTasks() });
+  const weekTasks = useWeekTasks();
   const unassigned = useQuery({
     queryKey: queryKeys.tasks.unassigned,
     queryFn: () => getTasks({ unassigned: true }),

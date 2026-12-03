@@ -57,11 +57,19 @@ export async function mockGetTask(id: number): Promise<Task> {
 /** POST /tasks/{id}/progress */
 export async function mockPostProgress(id: number, req: ProgressRequest): Promise<ProgressResponse> {
   await mockSleep(300, 600);
-  const db = mockDb();
-  const task = findTask(id);
-  if (db.failOnce.delete(id)) {
+  if (mockDb().failOnce.delete(id)) {
     throw new ApiError(0, "서버에 연결하지 못했어요. 네트워크를 확인해 주세요.");
   }
+  return recordProgress(id, req);
+}
+
+/**
+ * 실행 기록 저장 (지연 없음). Mock /chat도 이 함수로 기록한다.
+ * 실제 서비스에서는 B2가 같은 POST /tasks/{id}/progress를 도구 호출로 부른다.
+ */
+export function recordProgress(id: number, req: ProgressRequest): ProgressResponse {
+  const db = mockDb();
+  const task = findTask(id);
 
   let percent: number;
   switch (req.status) {
