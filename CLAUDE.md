@@ -16,7 +16,7 @@
 
 - **Frontend:** Next.js · React · TypeScript · Tailwind CSS · shadcn/ui · Zustand · TanStack Query
 - **Backend:** Python 3.11+ · FastAPI · SQLAlchemy 2.x · Alembic · Pydantic v2
-- **AI:** OpenAI Responses API + Function Calling (직접 호출). 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
+- **AI:** 학교 제공 BAZE API Gateway + OpenAI Python SDK (Responses API 직접 호출). 초기 연결 테스트 모델은 GPT-5.2이며, 기본 텍스트 응답을 검증하였다. Function Calling 및 Structured Outputs는 추후 검증한다. 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
 - **DB/Auth:** PostgreSQL + Supabase(인증). 로컬 개발 기본값은 SQLite.
 - **배포:** Vercel(web) + Render(api) + Supabase(DB)
 - **테스트:** pytest, Playwright

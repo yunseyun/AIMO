@@ -42,13 +42,15 @@
 
 ## 구현 현황
 
-기준 시점: **프론트(`apps/web`) 프로젝트·레이아웃 뼈대까지 있고, 백엔드 코드는 아직 없다.** 기능을 구현할 때마다 해당 행을 "완료"로 고치고, 비고에 PR/위치를 적는다.
+기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
+
+현재 구현 범위: **백엔드 앱 기반(#12), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23).**
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
-| FastAPI 앱·`/health`·CORS·설정 | 미구현 | Phase 1 시작점 |
+| FastAPI 앱·`/health`·CORS·설정 | 완료 | #12 — `app/main.py`, `config.py`, `db/session.py` (Alembic은 별도) |
 | Supabase 프로젝트·DB 연결·Alembic | 미구현 | |
 | 인증 (Supabase JWT 검증) | 미구현 | |
 | 학기(Semester) 관리 | 미구현 | |
@@ -65,12 +67,20 @@
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
 
-| 영역 | 상태 |
-|---|---|
-| OpenAI 연결·도구 호출 기본 구조 | 미구현 |
-| 목표 해석·로드맵 생성 | 미구현 |
-| 실행 발화 해석·재계획안 생성 | 미구현 |
-| 기억 활용·회고 서술 | 미구현 |
+
+| 영역 | 상태 | 비고 |
+|---|---|---|
+| BAZE AI API 연결 (B2-01) | 완료 (로컬 검증) | OpenAI Python SDK 및 Responses API를 사용하여 GPT-5.2 텍스트 응답 검증. `agents/llm_client.py` |
+| AI 호출 예외 처리 | 완료 | 인증 실패, 시간 초과, 연결 실패, 요청 한도 초과, 잘못된 요청, 빈 응답 및 기타 API 오류 처리 |
+| Mock AI 및 실행 모드 전환 | 완료 | `agents/mock_llm.py`, `agents/llm_provider.py`. AI_MODE를 통한 mock/real 전환 및 기본 Mock 적용 |
+| AI API 자동화 테스트 | 완료 | `apps/api/tests/`. 실제 API 호출을 차단한 상태에서 pytest 테스트 16개 통과 |
+| 공통 서버 설정 연동 | 연동 대기 | B1의 `app/config.py` 및 공통 의존성 구성과 통합 필요 |
+| 도구 호출 기본 구조 (Function Calling) | 미구현 | BAZE API 및 모델의 지원 기능 추가 검증 필요 |
+| 구조화된 응답 (Structured Outputs) | 미구현 | Pydantic 기반 AI 응답 검증 예정 |
+| 목표 해석·로드맵 생성 | 미구현 | |
+| 실행 발화 해석·재계획안 생성 | 미구현 | |
+| 기억 활용·회고 서술 | 미구현 | |
+
 
 ### 프론트엔드 (`apps/web/`, F)
 
