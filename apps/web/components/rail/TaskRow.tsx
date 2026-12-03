@@ -39,7 +39,7 @@ export function TaskRow({ task, onToggle, onUndo, pending, locked, notice }: Tas
         onClick={() => onToggle(task)}
         className={cn(
           "relative mt-px grid size-6 flex-none place-items-center overflow-hidden rounded-full border-[1.6px] bg-white transition-[background-color,border-color,opacity] duration-200",
-          done ? "border-violet bg-violet" : partial ? "border-violet" : "border-line-strong",
+          done ? "border-violet bg-violet" : partial ? "border-line-tint" : "border-line-strong",
           !pending && !locked && "hover:border-violet",
           pending && "opacity-60",
           locked && !pending && "cursor-wait",
