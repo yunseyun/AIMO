@@ -18,7 +18,7 @@ interface TaskRowProps {
 
 /**
  * 레일의 작업 한 줄 (가이드 §4.2-2).
- * 원형 체크: todo 빈 원 / partial 아래 절반 lav (aria-checked="mixed") / done violet + 흰 체크, 제목 취소선.
+ * 원형 체크: todo 빈 원 / partial 진행률만큼 아래부터 lav로 채움 (aria-checked="mixed") / done violet + 흰 체크, 제목 취소선.
  */
 export function TaskRow({ task, onToggle, onUndo, pending, locked, notice }: TaskRowProps) {
   const done = task.status === "done";
@@ -45,7 +45,14 @@ export function TaskRow({ task, onToggle, onUndo, pending, locked, notice }: Tas
           locked && !pending && "cursor-wait",
         )}
       >
-        {partial ? <i className="absolute inset-x-0 bottom-0 h-1/2 bg-lav" aria-hidden="true" /> : null}
+        {/* 진행 중: 진행률만큼 아래에서부터 채운다 (50% = 반원, 70% = 70% 높이) */}
+        {partial ? (
+          <i
+            className="absolute inset-x-0 bottom-0 bg-lav transition-[height] duration-[400ms] ease-aimo"
+            style={{ height: `${task.progress_percent}%` }}
+            aria-hidden="true"
+          />
+        ) : null}
         <Check
           size={14}
           strokeWidth={3}
