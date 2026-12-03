@@ -31,6 +31,8 @@ interface MockDb {
   availability: Record<string, { minutes: number; source: "user" | "chat" | "last_week" | "pattern"; confirmed: boolean }>;
   events: MockProgressEvent[];
   nextEventId: number;
+  /** 실패 확인용: 여기 있는 작업은 다음 실행 기록 한 번이 네트워크 오류로 실패한다. */
+  failOnce: Set<number>;
 }
 
 /** 서버 설정값 하나로 관리하는 여유 비율 (api-spec: MVP 20%). 하드코딩은 Mock에서만. */
@@ -75,6 +77,7 @@ function seed(): MockDb {
     availability: { [week]: { minutes: 480, source: "user", confirmed: true } },
     events: [],
     nextEventId: 1,
+    failOnce: new Set(),
   };
   applyScenario(db, readScenario());
   return db;
@@ -91,6 +94,7 @@ export const MOCK_SCENARIOS = {
   suggested: "지난주 값으로 만든 제안값 → 확인 전",
   progress: "작업 1 완료, 작업 3 30% 진행",
   empty: "이번 주 작업 없음",
+  fail: "작업마다 첫 체크는 네트워크 오류로 실패",
 } as const;
 type Scenario = keyof typeof MOCK_SCENARIOS;
 
@@ -122,6 +126,9 @@ function applyScenario(db: MockDb, scenario: Scenario | null) {
       break;
     case "empty":
       db.tasks = [];
+      break;
+    case "fail":
+      db.failOnce = new Set(db.tasks.map((t) => t.id));
       break;
   }
 }

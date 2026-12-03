@@ -5,6 +5,7 @@ import { ChevronRight, PanelRight } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadBox } from "@/components/rail/LoadBox";
 import { TaskRow } from "@/components/rail/TaskRow";
+import { useTaskCheck } from "@/hooks/useTaskCheck";
 import { useWeekPlan } from "@/hooks/useWeekPlan";
 import { useUiStore } from "@/stores/ui-store";
 import type { Task } from "@/types/api";
@@ -16,6 +17,7 @@ import type { Task } from "@/types/api";
 export function WeeklyRail() {
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const plan = useWeekPlan();
+  const check = useTaskCheck();
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
@@ -57,7 +59,15 @@ export function WeeklyRail() {
                   <h3 className="mb-0.5 mt-3 text-[12.5px] font-normal text-muted">{goal.title}</h3>
                   <ul>
                     {tasks.map((t) => (
-                      <TaskRow key={t.id} task={t} />
+                      <TaskRow
+                        key={t.id}
+                        task={t}
+                        onToggle={check.toggle}
+                        onUndo={check.undo}
+                        pending={check.pendingTaskId === t.id}
+                        locked={check.isPending && check.pendingTaskId !== t.id}
+                        notice={check.notice?.taskId === t.id ? check.notice : null}
+                      />
                     ))}
                   </ul>
                 </section>

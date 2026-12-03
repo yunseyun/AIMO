@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -59,6 +59,9 @@ export async function mockPostProgress(id: number, req: ProgressRequest): Promis
   await mockSleep(300, 600);
   const db = mockDb();
   const task = findTask(id);
+  if (db.failOnce.delete(id)) {
+    throw new ApiError(0, "서버에 연결하지 못했어요. 네트워크를 확인해 주세요.");
+  }
 
   let percent: number;
   switch (req.status) {
@@ -102,6 +105,58 @@ export async function mockPostProgress(id: number, req: ProgressRequest): Promis
   });
 
   return { task: clone(task), event_id: eventId };
+}
+
+/** GET /tasks/{id}/progress (초안) */
+export async function mockGetProgress(id: number): Promise<ProgressEvent[]> {
+  await mockSleep(150, 300);
+  findTask(id);
+  return mockDb()
+    .events.filter((e) => e.task_id === id)
+    .map((e) => {
+      const event: Partial<typeof e> = clone(e);
+      delete event.before; // Mock 내부용 값은 응답에 넣지 않는다.
+      return event as ProgressEvent;
+    });
+}
+
+/**
+ * POST /tasks/{id}/progress/{event_id}/undo (초안).
+ * 현재 상태를 만든 최신 기록만 취소할 수 있다. 취소도 corrects_event_id가 있는 새 이벤트로 남긴다.
+ */
+export async function mockUndoProgress(id: number, eventId: number): Promise<ProgressResponse> {
+  await mockSleep(300, 600);
+  const db = mockDb();
+  const task = findTask(id);
+  const event = db.events.find((e) => e.id === eventId);
+  if (!event || event.task_id !== id) throw new ApiError(404, "실행 기록을 찾을 수 없어요.");
+
+  const latest = db.events.filter((e) => e.task_id === id).at(-1);
+  if (latest?.id !== eventId) {
+    throw new ApiError(409, "이후에 바뀐 기록이 있어 취소할 수 없어요. 현재 상태를 확인해 주세요.");
+  }
+
+  const before = { status: task.status, progress_percent: task.progress_percent, week_start: task.week_start };
+  task.status = event.before.status;
+  task.progress_percent = event.before.progress_percent;
+  task.week_start = event.before.week_start;
+
+  const undoId = db.nextEventId++;
+  db.events.push({
+    id: undoId,
+    task_id: id,
+    status: task.status,
+    percent: task.progress_percent,
+    note: "실행 취소",
+    reason: "",
+    actual_minutes: null,
+    performed_on: event.performed_on,
+    recorded_at: new Date().toISOString(),
+    corrects_event_id: eventId,
+    before,
+  });
+
+  return { task: clone(task), event_id: undoId };
 }
 
 /** GET /load?week_start= */

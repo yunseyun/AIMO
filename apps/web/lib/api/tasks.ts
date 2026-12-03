@@ -1,7 +1,15 @@
 import { USE_MOCK } from "@/lib/config";
 import { apiFetch } from "@/lib/api/client";
-import { mockGetGoals, mockGetLoad, mockGetTask, mockGetTasks, mockPostProgress } from "@/mocks/tasks";
-import type { Goal, Load, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
+import {
+  mockGetGoals,
+  mockGetLoad,
+  mockGetProgress,
+  mockGetTask,
+  mockGetTasks,
+  mockPostProgress,
+  mockUndoProgress,
+} from "@/mocks/tasks";
+import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
@@ -30,6 +38,21 @@ export function getTask(id: number): Promise<Task> {
 export function postProgress(id: number, req: ProgressRequest): Promise<ProgressResponse> {
   if (USE_MOCK) return mockPostProgress(id, req);
   return apiFetch<ProgressResponse>(`/tasks/${id}/progress`, { method: "POST", body: JSON.stringify(req) });
+}
+
+/** GET /tasks/{id}/progress — 실행·정정 이력, 발생 순서 (초안) */
+export function getProgress(id: number): Promise<ProgressEvent[]> {
+  if (USE_MOCK) return mockGetProgress(id);
+  return apiFetch<ProgressEvent[]>(`/tasks/${id}/progress`);
+}
+
+/**
+ * POST /tasks/{id}/progress/{event_id}/undo — [실행 취소] (초안).
+ * 현재 상태를 만든 최신 기록만 취소할 수 있고, 이후 변경이 있으면 409다.
+ */
+export function undoProgress(id: number, eventId: number): Promise<ProgressResponse> {
+  if (USE_MOCK) return mockUndoProgress(id, eventId);
+  return apiFetch<ProgressResponse>(`/tasks/${id}/progress/${eventId}/undo`, { method: "POST", body: "{}" });
 }
 
 /** GET /load — 주간 남은 작업량과 사용 가능 시간. week_start 생략 시 이번 주. */

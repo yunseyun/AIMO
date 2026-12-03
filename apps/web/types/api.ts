@@ -108,6 +108,20 @@ export interface ProgressResponse {
   event_id: number;
 }
 
+/** GET /tasks/{id}/progress 항목 (초안). 실행 취소·정정도 corrects_event_id가 있는 새 이벤트로 쌓인다. */
+export interface ProgressEvent {
+  id: number;
+  task_id: number;
+  status: TaskStatus;
+  percent: number;
+  note: string;
+  reason: string;
+  actual_minutes: number | null;
+  performed_on: string;
+  recorded_at: string;
+  corrects_event_id: number | null;
+}
+
 export interface TaskQuery {
   week_start?: string;
   status?: TaskStatus;
