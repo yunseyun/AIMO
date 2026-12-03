@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/cn";
 import { formatMinutes } from "@/lib/format";
@@ -18,21 +19,12 @@ export function LoadBox({ load }: { load: Load }) {
       : load.remaining_minutes > 0
         ? 1
         : 0;
+  const note = loadNote(load, unknown);
 
   return (
     <section aria-label="이번 주 부하" className="rounded-md bg-milk px-3.5 py-3">
       <div className="flex items-baseline justify-between gap-2 text-[12.5px] text-muted">
-        <span className="flex items-center gap-1.5">
-          남은 작업
-          {load.availability_confirmed === false ? (
-            <span
-              className="rounded-full bg-pending-bg px-1.5 py-px text-[11px] text-muted"
-              title="지난주 값이나 기본 패턴으로 정한 제안값이에요"
-            >
-              확인 전
-            </span>
-          ) : null}
-        </span>
+        <span>남은 작업</span>
         <b className="tabular text-ink">
           {formatMinutes(load.remaining_minutes)} / {unknown ? "검증 불가" : formatMinutes(load.usable_minutes!)}
         </b>
@@ -56,40 +48,52 @@ export function LoadBox({ load }: { load: Load }) {
         />
       </div>
 
-      <LoadNote load={load} unknown={unknown} />
+      {/* "확인 전"은 가용 시간이 제안값(지난주 값·기본 패턴)이라는 뜻이라 가용 시간 문구 맨 앞에 붙인다.
+          문장 안에 넣어 두 줄로 넘어가도 둘째 줄이 왼쪽 끝부터 이어지게 한다. */}
+      <p className={cn("text-[12px] leading-[18px]", note.tone)}>
+        {!unknown && load.availability_confirmed === false ? (
+          <span
+            className="mr-1.5 inline-flex h-[18px] items-center rounded-full bg-pending-bg px-1.5 align-top text-[11px] leading-none text-muted"
+            title="지난주 값이나 기본 패턴으로 정한 가용 시간이에요"
+          >
+            확인 전
+          </span>
+        ) : null}
+        {note.body}
+      </p>
     </section>
   );
 }
 
-function LoadNote({ load, unknown }: { load: Load; unknown: boolean }) {
+function loadNote(load: Load, unknown: boolean): { tone: string; body: ReactNode } {
   if (unknown) {
-    return (
-      <p className="text-[12px] text-faint">
-        가용 시간을 몰라서 시간 초과는 검증할 수 없어요 ·{" "}
-        <Link href="/settings" className="font-bold text-violet-deep underline">
-          가용 시간 정하기
-        </Link>
-      </p>
-    );
+    return {
+      tone: "text-faint",
+      body: (
+        <>
+          가용 시간을 몰라서 시간 초과는 검증할 수 없어요 ·{" "}
+          <Link href="/settings" className="font-bold text-violet-deep underline">
+            가용 시간 정하기
+          </Link>
+        </>
+      ),
+    };
   }
   if (load.load_status === "needs_adjustment") {
     // TODO(5단계 조정안 카드): "조정안 보기" 버튼을 붙인다.
-    return (
-      <p className="text-[12px] text-pink-ink">
-        쓸 수 있는 시간을 {formatMinutes(load.overload_minutes ?? 0)} 넘었어요. 같이 조정해 볼까요?
-      </p>
-    );
+    return {
+      tone: "text-pink-ink",
+      body: `쓸 수 있는 시간을 ${formatMinutes(load.overload_minutes ?? 0)} 넘었어요. 같이 조정해 볼까요?`,
+    };
   }
   if (load.load_status === "using_buffer") {
-    return (
-      <p className="text-[12px] text-acorn-deep">
-        남겨 둔 여유 시간까지 쓰는 계획이에요 ({formatMinutes(load.overload_minutes ?? 0)} 더 필요)
-      </p>
-    );
+    return {
+      tone: "text-acorn-deep",
+      body: `남겨 둔 여유 시간까지 쓰는 계획이에요 (${formatMinutes(load.overload_minutes ?? 0)} 더 필요)`,
+    };
   }
-  return (
-    <p className="text-[12px] text-faint">
-      주 {formatMinutes(load.available_minutes!)} 중 여유 {formatMinutes(load.available_minutes! - load.usable_minutes!)}을 남겼어요
-    </p>
-  );
+  return {
+    tone: "text-faint",
+    body: `주 ${formatMinutes(load.available_minutes!)} 중 여유 ${formatMinutes(load.available_minutes! - load.usable_minutes!)}을 남겼어요`,
+  };
 }
