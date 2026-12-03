@@ -56,6 +56,85 @@ export interface ChatResponse {
   mascot?: Mascot | null;
 }
 
+/* ───────── 목표 · 작업 · 실행 기록 ───────── */
+
+export type GoalStatus = "active" | "done" | (string & {});
+
+/** GET /goals, GET /goals/{id} */
+export interface Goal {
+  id: number;
+  semester_id: number;
+  title: string;
+  description: string;
+  completion_criteria: string;
+  /** null = 마감 미정. 학기 종료일을 자동으로 넣지 않는다. */
+  deadline: string | null;
+  status: GoalStatus;
+}
+
+export type TaskStatus = "todo" | "partial" | "done" | "postponed" | "skipped";
+
+/** GET /tasks, GET /tasks/{id} */
+export interface Task {
+  id: number;
+  goal_id: number;
+  /** null = 마일스톤 미연결 */
+  milestone_id: number | null;
+  title: string;
+  est_minutes: number;
+  done_criteria: string;
+  /** 해당 주의 월요일. null = 주 미배정 */
+  week_start: string | null;
+  status: TaskStatus;
+  progress_percent: number;
+}
+
+/** POST /tasks/{id}/progress 요청 */
+export interface ProgressRequest {
+  status: Exclude<TaskStatus, "todo">;
+  /** 지금까지의 전체 진행률. partial은 1~99 필수, done은 생략 시 100 */
+  percent?: number;
+  note?: string;
+  /** 사용자가 말한 사유만 담는다 */
+  reason?: string;
+  actual_minutes?: number | null;
+  /** 실제로 작업한 한국 날짜. 생략하면 오늘 */
+  performed_on?: string;
+}
+
+/** POST /tasks/{id}/progress 응답 (201) */
+export interface ProgressResponse {
+  task: Task;
+  event_id: number;
+}
+
+export interface TaskQuery {
+  week_start?: string;
+  status?: TaskStatus;
+  unassigned?: boolean;
+}
+
+/* ───────── 부하 ───────── */
+
+export type LoadStatus = "within" | "using_buffer" | "needs_adjustment";
+export type AvailabilitySource = "user" | "chat" | "last_week" | "pattern";
+
+/**
+ * GET /load. 지난주 값도 기본 패턴도 없는 첫 사용 상태에서는
+ * remaining_minutes 외의 값이 null이다 (프론트는 "검증 불가"로 표시).
+ */
+export interface Load {
+  available_minutes: number | null;
+  availability_source: AvailabilitySource | null;
+  availability_confirmed: boolean | null;
+  usable_minutes: number | null;
+  remaining_minutes: number;
+  overload_minutes: number | null;
+  over_available_minutes: number | null;
+  load_status: LoadStatus | null;
+  feasible: boolean | null;
+}
+
 /** 오류 응답 `{"detail": "..."}` */
 export interface ApiErrorBody {
   detail: string;

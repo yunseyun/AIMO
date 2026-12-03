@@ -1,0 +1,88 @@
+import { thisWeekStart } from "@/lib/week";
+import type { Goal, Task } from "@/types/api";
+
+/*
+ * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
+ * 값은 docs/api-spec.md 예시를 따른다(작업 1~4, 가용 480분, 여유 20%).
+ * 목표 2와 작업 5·6은 레일의 "목표별 묶음"과 "미룬·건너뛴 작업" 확인용으로 추가했다.
+ * 주 배정은 접속한 날의 이번 주 월요일로 맞춘다.
+ */
+
+export interface MockProgressEvent {
+  id: number;
+  task_id: number;
+  status: Task["status"];
+  percent: number;
+  note: string;
+  reason: string;
+  actual_minutes: number | null;
+  performed_on: string;
+  recorded_at: string;
+  corrects_event_id: number | null;
+  /** 이 기록 직전의 작업 값. [실행 취소] Mock에서 되돌릴 때 쓴다. */
+  before: Pick<Task, "status" | "progress_percent" | "week_start">;
+}
+
+interface MockDb {
+  weekStart: string;
+  goals: Goal[];
+  tasks: Task[];
+  /** 주별 가용 시간. 없으면 GET /load가 "검증 불가"(null)를 돌려준다. */
+  availability: Record<string, { minutes: number; source: "user" | "chat" | "last_week" | "pattern"; confirmed: boolean }>;
+  events: MockProgressEvent[];
+  nextEventId: number;
+}
+
+/** 서버 설정값 하나로 관리하는 여유 비율 (api-spec: MVP 20%). 하드코딩은 Mock에서만. */
+export const MOCK_BUFFER_RATIO = 0.2;
+
+let db: MockDb | null = null;
+
+function seed(): MockDb {
+  const week = thisWeekStart();
+  const goals: Goal[] = [
+    {
+      id: 1,
+      semester_id: 2,
+      title: "포트폴리오 프로젝트 완성",
+      description: "학기 안에 시연 가능한 프로젝트를 완성한다.",
+      completion_criteria: "작동하는 데모와 프로젝트 소개 자료 완성",
+      deadline: null,
+      status: "active",
+    },
+    {
+      id: 2,
+      semester_id: 2,
+      title: "토익 800점",
+      description: "학기 말 정기 시험에서 800점을 넘긴다.",
+      completion_criteria: "공식 성적표 800점 이상",
+      deadline: null,
+      status: "active",
+    },
+  ];
+  const tasks: Task[] = [
+    { id: 1, goal_id: 1, milestone_id: 10, title: "주제 후보 3개 정리", est_minutes: 60, done_criteria: "후보 3개와 장단점 메모 작성", week_start: week, status: "todo", progress_percent: 0 },
+    { id: 2, goal_id: 1, milestone_id: 10, title: "유사 서비스 조사", est_minutes: 90, done_criteria: "비교표 작성", week_start: week, status: "partial", progress_percent: 50 },
+    { id: 3, goal_id: 1, milestone_id: 10, title: "핵심 기능 목록 작성", est_minutes: 120, done_criteria: "핵심 기능 5개와 우선순위 정리", week_start: week, status: "todo", progress_percent: 0 },
+    { id: 4, goal_id: 2, milestone_id: null, title: "LC 모의고사 1회", est_minutes: 90, done_criteria: "1회분 풀고 오답 표시", week_start: week, status: "todo", progress_percent: 0 },
+    { id: 5, goal_id: 2, milestone_id: null, title: "RC 단어 복습", est_minutes: 30, done_criteria: "단어장 1일치 복습", week_start: week, status: "skipped", progress_percent: 0 },
+    { id: 6, goal_id: 1, milestone_id: 10, title: "인터뷰 질문 만들기", est_minutes: 45, done_criteria: "질문 8개 작성", week_start: null, status: "postponed", progress_percent: 0 },
+  ];
+  return {
+    weekStart: week,
+    goals,
+    tasks,
+    availability: { [week]: { minutes: 480, source: "user", confirmed: true } },
+    events: [],
+    nextEventId: 1,
+  };
+}
+
+/** Mock 저장소. 처음 쓸 때 만든다(모듈을 불러오는 시점에 현재 날짜를 읽지 않도록). */
+export function mockDb(): MockDb {
+  db ??= seed();
+  return db;
+}
+
+export const mockSleep = (min: number, max: number) =>
+  new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
