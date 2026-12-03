@@ -68,7 +68,7 @@ function seed(): MockDb {
     { id: 5, goal_id: 2, milestone_id: null, title: "RC 단어 복습", est_minutes: 30, done_criteria: "단어장 1일치 복습", week_start: week, status: "skipped", progress_percent: 0 },
     { id: 6, goal_id: 1, milestone_id: 10, title: "인터뷰 질문 만들기", est_minutes: 45, done_criteria: "질문 8개 작성", week_start: null, status: "postponed", progress_percent: 0 },
   ];
-  return {
+  const db: MockDb = {
     weekStart: week,
     goals,
     tasks,
@@ -76,6 +76,54 @@ function seed(): MockDb {
     events: [],
     nextEventId: 1,
   };
+  applyScenario(db, readScenario());
+  return db;
+}
+
+/*
+ * 화면 상태 확인용 시나리오. 주소 끝에 ?mock=이름 을 붙이면 처음 상태를 바꾼다. 예: /chat?mock=over
+ * 남은 작업은 기본 315분(쓸 수 있는 시간 384분)이다.
+ */
+export const MOCK_SCENARIOS = {
+  over: "가용 4시간 → 조정 필요(needs_adjustment)",
+  buffer: "가용 6시간 → 여유 시간 사용(using_buffer)",
+  unknown: "가용 시간 모름 → 검증 불가",
+  suggested: "지난주 값으로 만든 제안값 → 확인 전",
+  progress: "작업 1 완료, 작업 3 30% 진행",
+  empty: "이번 주 작업 없음",
+} as const;
+type Scenario = keyof typeof MOCK_SCENARIOS;
+
+function readScenario(): Scenario | null {
+  if (typeof window === "undefined") return null;
+  const name = new URLSearchParams(window.location.search).get("mock");
+  return name && name in MOCK_SCENARIOS ? (name as Scenario) : null;
+}
+
+function applyScenario(db: MockDb, scenario: Scenario | null) {
+  const week = db.weekStart;
+  const set = (id: number, patch: Partial<Task>) => Object.assign(db.tasks.find((t) => t.id === id)!, patch);
+  switch (scenario) {
+    case "over":
+      db.availability[week] = { minutes: 240, source: "chat", confirmed: true };
+      break;
+    case "buffer":
+      db.availability[week] = { minutes: 360, source: "user", confirmed: true };
+      break;
+    case "unknown":
+      delete db.availability[week];
+      break;
+    case "suggested":
+      db.availability[week] = { minutes: 540, source: "last_week", confirmed: false };
+      break;
+    case "progress":
+      set(1, { status: "done", progress_percent: 100 });
+      set(3, { status: "partial", progress_percent: 30 });
+      break;
+    case "empty":
+      db.tasks = [];
+      break;
+  }
 }
 
 /** Mock 저장소. 처음 쓸 때 만든다(모듈을 불러오는 시점에 현재 날짜를 읽지 않도록). */

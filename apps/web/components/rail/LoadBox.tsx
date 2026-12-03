@@ -1,0 +1,95 @@
+import Link from "next/link";
+import { cn } from "@/lib/cn";
+import { formatMinutes } from "@/lib/format";
+import type { Load } from "@/types/api";
+
+/**
+ * 부하 박스 (가이드 §4.2-1). 값은 GET /load 그대로 표시하고 브라우저에서 다시 계산하지 않는다.
+ * - load_status: within(여유) · using_buffer(경고만) · needs_adjustment(조정 필요)
+ * - 가용 시간 모름(null) → "검증 불가"
+ */
+export function LoadBox({ load }: { load: Load }) {
+  const unknown = load.usable_minutes === null || load.available_minutes === null;
+  const over = load.load_status === "using_buffer" || load.load_status === "needs_adjustment";
+  const ratio = unknown
+    ? 0
+    : load.usable_minutes! > 0
+      ? Math.min(1, load.remaining_minutes / load.usable_minutes!)
+      : load.remaining_minutes > 0
+        ? 1
+        : 0;
+
+  return (
+    <section aria-label="이번 주 부하" className="rounded-md bg-milk px-3.5 py-3">
+      <div className="flex items-baseline justify-between gap-2 text-[12.5px] text-muted">
+        <span className="flex items-center gap-1.5">
+          남은 작업
+          {load.availability_confirmed === false ? (
+            <span
+              className="rounded-full bg-pending-bg px-1.5 py-px text-[11px] text-muted"
+              title="지난주 값이나 기본 패턴으로 정한 제안값이에요"
+            >
+              확인 전
+            </span>
+          ) : null}
+        </span>
+        <b className="tabular text-ink">
+          {formatMinutes(load.remaining_minutes)} / {unknown ? "검증 불가" : formatMinutes(load.usable_minutes!)}
+        </b>
+      </div>
+
+      <div
+        className="mb-1.5 mt-2 h-2 overflow-hidden rounded-full bg-lav-soft"
+        role="meter"
+        aria-label="쓸 수 있는 시간 대비 남은 작업"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(ratio * 100)}
+        aria-valuetext={unknown ? "검증 불가" : `${Math.round(ratio * 100)}%`}
+      >
+        <i
+          className={cn(
+            "block h-full rounded-full transition-[width,background-color] duration-[600ms] ease-aimo",
+            over ? "bg-blush" : "bg-violet",
+          )}
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </div>
+
+      <LoadNote load={load} unknown={unknown} />
+    </section>
+  );
+}
+
+function LoadNote({ load, unknown }: { load: Load; unknown: boolean }) {
+  if (unknown) {
+    return (
+      <p className="text-[12px] text-faint">
+        가용 시간을 몰라서 시간 초과는 검증할 수 없어요 ·{" "}
+        <Link href="/settings" className="font-bold text-violet-deep underline">
+          가용 시간 정하기
+        </Link>
+      </p>
+    );
+  }
+  if (load.load_status === "needs_adjustment") {
+    // TODO(5단계 조정안 카드): "조정안 보기" 버튼을 붙인다.
+    return (
+      <p className="text-[12px] text-pink-ink">
+        쓸 수 있는 시간을 {formatMinutes(load.overload_minutes ?? 0)} 넘었어요. 같이 조정해 볼까요?
+      </p>
+    );
+  }
+  if (load.load_status === "using_buffer") {
+    return (
+      <p className="text-[12px] text-acorn-deep">
+        남겨 둔 여유 시간까지 쓰는 계획이에요 ({formatMinutes(load.overload_minutes ?? 0)} 더 필요)
+      </p>
+    );
+  }
+  return (
+    <p className="text-[12px] text-faint">
+      주 {formatMinutes(load.available_minutes!)} 중 여유 {formatMinutes(load.available_minutes! - load.usable_minutes!)}을 남겼어요
+    </p>
+  );
+}

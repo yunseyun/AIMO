@@ -1,0 +1,17 @@
+/*
+ * TanStack Query 키 모음. 실행 기록·조정안 승인처럼 계획이 바뀌면
+ * tasks·load를 함께 무효화한다(같은 접두사로 묶어 둔다).
+ * week가 "current"면 week_start를 생략해 서버가 이번 주를 정하게 한다.
+ */
+export const queryKeys = {
+  goals: ["goals"] as const,
+  tasks: {
+    all: ["tasks"] as const,
+    week: (week: string = "current") => ["tasks", "week", week] as const,
+    unassigned: ["tasks", "unassigned"] as const,
+  },
+  load: {
+    all: ["load"] as const,
+    week: (week: string = "current") => ["load", week] as const,
+  },
+};
