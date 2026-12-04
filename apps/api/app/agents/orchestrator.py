@@ -2,6 +2,14 @@
 """AIMO Agent의 전체 실행 흐름을 관리한다."""
 
 import logging
+from datetime import date
+
+from .goal_router import GoalRouter, has_pending_draft
+from .goal_setting import GoalSettingService, bare_deadline_label, deadline_target_question
+from .goal_state import GoalConversationContext, advance_goal_context
+from .goal_schemas import GoalDraftResponse, GoalQuestionResponse, GoalClarificationResponse
+from .goal_draft import build_goal_draft, render_goal_draft
+from pydantic import ValidationError
 
 from app.agents.agent_llm import AgentLLM
 
@@ -39,6 +47,9 @@ class AgentOrchestrator:
         self,
         llm: AgentLLM,
         registry: ToolRegistry,
+        *,
+        goal_service: GoalSettingService | None = None,
+        goal_router: GoalRouter | None = None,
     ):
 
         self.llm = llm
@@ -46,6 +57,8 @@ class AgentOrchestrator:
         self.registry = registry
 
         self.executor = ToolExecutor(registry)
+        self.goal_service = goal_service
+        self.goal_router = goal_router
 
     # ==============================================
     # 2. 공통 오류 응답
@@ -336,3 +349,114 @@ class AgentOrchestrator:
         # ------------------------------------------
 
         return final_response
+
+
+    def run_turn(
+        self,
+        message: str,
+        *,
+        user_id: str,
+        context: GoalConversationContext,
+        reference_date: date,
+    ) -> tuple[MessageResponse | ErrorResponse, GoalConversationContext]:
+        """대화 상태를 호출자로부터 받고 반환하는 통합 진입점.
+
+        호출자는 인증 사용자 및 대화의 소유권을 검증하고 상태를 관리한다.
+        기존 run()은 일반 대화/도구 호출 인터페이스로 유지한다.
+        """
+        if not isinstance(message, str) or not message.strip():
+            return self._error(AgentErrorCode.INVALID_MESSAGE), context
+        if not isinstance(user_id, str) or not user_id.strip() or user_id != user_id.strip():
+            return self._error(AgentErrorCode.INVALID_USER_CONTEXT), context
+        if not isinstance(context, GoalConversationContext) or type(reference_date) is not date:
+            return self._error(AgentErrorCode.INVALID_USER_CONTEXT), context
+        try:
+            original = GoalConversationContext.model_validate(context.model_dump())
+        except (ValueError, TypeError):
+            return self._error(AgentErrorCode.INVALID_USER_CONTEXT), context
+        message = message.strip()
+        if self.goal_router is None or self.goal_service is None:
+            return self._error(AgentErrorCode.TOOL_NOT_AVAILABLE), original
+        try:
+            route = self.goal_router.classify(message, original.model_copy(deep=True))
+        except (ValidationError, ValueError, TypeError):
+            return self._error(AgentErrorCode.INVALID_LLM_RESPONSE), original
+        except Exception as error:
+            logger.warning("Goal routing failed: type=%s", type(error).__name__)
+            return self._error(AgentErrorCode.LLM_REQUEST_ERROR), original
+        if route == "general":
+            result = self.run(message, user_id=user_id)
+            if isinstance(result, ErrorResponse):
+                return result, original
+            return result, original.model_copy(update={"draft_presented": False})
+        if route == "clarify":
+            return MessageResponse(content="새 목표를 설정하거나 수정하려는 건가요, 아니면 기존 계획이나 기록을 확인하려는 건가요? 원하는 요청을 구체적으로 다시 말해 주세요."), original.model_copy(update={"draft_presented": False})
+        if route == "approval":
+            if not has_pending_draft(original):
+                return MessageResponse(content="먼저 검토할 목표 초안을 만들어 주세요."), original
+            return MessageResponse(content="목표 초안은 아직 저장되지 않았어요. 현재는 목표 저장 기능이 연결되지 않아 확정 저장할 수 없어요. 수정할 내용이 있으면 알려 주세요."), original.model_copy(update={"draft_presented": False})
+        if route != "goal":
+            return self._error(AgentErrorCode.INVALID_LLM_RESPONSE), original
+        try:
+            response, _ = self.goal_service.run_turn(
+                message, original.model_copy(deep=True), reference_date=reference_date,
+            )
+            if isinstance(response, ErrorResponse):
+                return response, original
+            if isinstance(response, GoalDraftResponse):
+                updated = advance_goal_context(original, response, message=message)
+                rendered = render_goal_draft(build_goal_draft(updated.state))
+                updated = GoalConversationContext.model_validate({**updated.model_dump(), "draft_presented": True})
+                return rendered, updated
+            if isinstance(response, GoalQuestionResponse):
+                question = _render_goal_question(response)
+                response = response.model_copy(update={"content": question})
+                updated = advance_goal_context(original, response, message=message)
+                return MessageResponse(content=question), updated
+            if isinstance(response, GoalClarificationResponse):
+                question = _render_goal_clarification(response, message=message)
+                response = response.model_copy(update={"content": question})
+                updated = advance_goal_context(original, response, message=message)
+                return MessageResponse(content=question), updated
+            return self._error(AgentErrorCode.INVALID_LLM_RESPONSE), original
+        except (ValueError, TypeError):
+            return self._error(AgentErrorCode.INVALID_LLM_RESPONSE), original
+        except Exception as error:
+            logger.warning("Goal turn failed: type=%s", type(error).__name__)
+            return self._error(AgentErrorCode.LLM_REQUEST_ERROR), original
+
+
+
+def _render_goal_question(response: GoalQuestionResponse) -> str:
+    """질문 대상과 필드를 기준으로 일관된 확인 문구를 생성한다."""
+    index = next(i for i, candidate in enumerate(response.state.candidates, start=1)
+                 if candidate.candidate_id == response.candidate_id)
+    questions = {
+        "title": "어떤 목표를 이루고 싶어요?",
+        "description": "목표에 대해 조금 더 설명해 주세요.",
+        "completion_criteria": "어떤 결과물이 있으면 목표를 달성했다고 판단할 수 있을까요?",
+        "deadline": "언제까지 달성하고 싶어요? 아직 미정이라면 그렇게 알려 주세요.",
+        "priority": "이 목표의 우선순위는 어느 정도인가요?",
+        "current_level": "현재 어느 정도까지 진행했어요?",
+        "weekly_available_minutes": "이 목표에 참고할 주간 가용 시간은 어느 정도인가요?",
+    }
+    candidate = response.state.candidates[index - 1]
+    title = f" ({candidate.title})" if candidate.title else ""
+    if response.field == "completion_criteria":
+        return f"목표 {index}번{title}: {questions[response.field]} 예를 들면 특정 점수, 완성된 결과물, 제출 여부 등이 있어요."
+    return f"목표 {index}번{title}: {questions[response.field]}"
+
+
+
+def _render_goal_clarification(response: GoalClarificationResponse, *, message: str = "") -> str:
+    """모호한 발화는 추측하지 않고 후보와 수정 대상을 확인한다."""
+    if not response.state.candidates:
+        return "어떤 목표를 설정하고 싶은지 조금 더 구체적으로 알려 주세요."
+    candidates = ", ".join(
+        f"{i}번 ({candidate.title or '제목 미정'})"
+        for i, candidate in enumerate(response.state.candidates, start=1)
+    )
+    label = bare_deadline_label(message)
+    if label and len(response.state.candidates) > 1:
+        return deadline_target_question(response.state, label)
+    return f"현재 목표 후보는 {candidates}예요. 어느 목표의 어떤 정보를 말씀하시는지 알려 주세요."
