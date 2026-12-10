@@ -44,14 +44,14 @@
 
 기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
 
-현재 구현 범위: **백엔드 앱 기반(#12), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23).**
+현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23).**
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
 | FastAPI 앱·`/health`·CORS·설정 | 완료 | #12 — `app/main.py`, `config.py`, `db/session.py` (Alembic은 별도) |
-| Supabase 프로젝트·DB 연결·Alembic | 미구현 | |
+| Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
 | 인증 (Supabase JWT 검증) | 미구현 | |
 | 학기(Semester) 관리 | 미구현 | |
 | 목표·마일스톤·작업 저장/조회, 로드맵 | 미구현 | |
