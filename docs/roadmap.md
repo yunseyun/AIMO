@@ -57,7 +57,7 @@
 | 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. 목표·마일스톤 수정·추가, 달성 확인은 미구현 |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. 도토리 연동은 보상 구현 시 |
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
-| 재계획(조정안 → 승인/거절 → 이력) | 미구현 | 핵심 마일스톤(Phase 5) |
+| 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. 승인 후 되돌리기(PR #21 초안)는 미구현 |
 | 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
 | 기억(Memory) | 미구현 | 진술/추론 구분 |
 | 회고(Review) 수치 계산 | 미구현 | |

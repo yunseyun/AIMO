@@ -23,3 +23,7 @@ async def lock_user(db: AsyncSession, user_id: str) -> None:
 async def bump_plan_version(db: AsyncSession, user_id: str) -> None:
     """작업 배정·예상 시간·진행률·가용 시간이 바뀌면 계획 버전을 1 올린다 (재계획 충돌 검사용)."""
     await db.execute(update(User).where(User.id == user_id).values(plan_version=User.plan_version + 1))
+
+
+async def get_plan_version(db: AsyncSession, user_id: str) -> int:
+    return (await db.execute(select(User.plan_version).where(User.id == user_id))).scalar_one()
