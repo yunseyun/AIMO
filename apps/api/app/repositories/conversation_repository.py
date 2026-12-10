@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 
-from sqlalchemy import select
+from sqlalchemy import delete as sa_delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Conversation, Message
@@ -32,4 +32,11 @@ async def list_messages(db: AsyncSession, conversation_id: int, limit: int | Non
 
 async def add(db: AsyncSession, obj) -> None:
     db.add(obj)
+    await db.flush()
+
+
+async def delete(db: AsyncSession, conversation: Conversation) -> None:
+    """메시지와 대화를 함께 지운다."""
+    await db.execute(sa_delete(Message).where(Message.conversation_id == conversation.id))
+    await db.delete(conversation)
     await db.flush()

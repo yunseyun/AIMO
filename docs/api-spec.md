@@ -134,6 +134,7 @@ Swagger: `{API_URL}/docs`
 | POST | `/chat` | 사용자 메시지를 보내고 답변과 UI 블록을 받는다. 기본 응답은 JSON이며 스트리밍은 선택 방식이다. | F → B2 | 초안 |
 | GET | `/conversations` | 대화 목록 | F | 초안 |
 | GET | `/conversations/{id}/messages` | 대화 기록 | F | 초안 |
+| DELETE | `/conversations/{id}` | 대화와 소속 메시지를 삭제한다. 아래 [대화 삭제](#delete-conversationsid-초안) 참고 | F | 초안 |
 
 ### 기억
 
@@ -199,6 +200,14 @@ Swagger: `{API_URL}/docs`
   - `add_message(db, user_id, conversation_id, MessageCreate(role, content, ui_blocks))`: `role`은 `user`·`assistant`, `ui_blocks`의 `type`은 아래 `ui.type` 표의 7개만 허용한다.
   - `list_messages(db, user_id, conversation_id, limit=N)`: 맥락용 최근 N개(오래된 순)
   - `set_pending_proposal(db, user_id, conversation_id, proposal_id | None)`: 확인 중인 조정안 지정·해제. 다른 사용자의 조정안이면 `404`
+
+### DELETE /conversations/{id} (초안)
+
+- 대화와 소속 메시지를 삭제하고 `204`를 반환한다. 없거나 다른 사용자 소유면 `404`다.
+- 기억 정책(`docs/service-policy.md`)에 따라 원본 대화 삭제와 기억 삭제는 별도 동작이다. 대화를 지워도 저장된 기억은 남고, 그 대화의 메시지를 가리키던 근거 참조(`evidence`의 `{"message_id"}`)만 제거한다.
+- 이 대화의 메시지 카드(`replan_card`)나 확인 중 참조(`pending_proposal_id`)가 가리키던 `pending` 조정안은 `rejected`로 바꾼다. 승인 카드가 대화 안에만 있어 삭제 후에는 사용자가 다시 볼 곳이 없기 때문이다. 거절과 같으므로 작업 배정은 그대로이고, 이미 기록한 가용 시간도 남는다.
+- 이미 반영한 목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
+- 프론트는 삭제 전에 "대화 내용만 지워지고 계획과 기억은 남아요"를 안내하고, 확인하지 않은 조정안이 있으면 "아직 확인하지 않은 조정안은 거절돼요"를 함께 알린다.
 
 ### 주간 회고 API 상세 계약(초안)
 
