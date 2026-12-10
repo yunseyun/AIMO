@@ -56,7 +56,7 @@
 | 학기(Semester) 관리 | 부분 완료 | #17 — `POST /semesters`, `GET /semesters/current`. 학기 수정은 미구현 |
 | 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. 목표·마일스톤 수정·추가, 달성 확인은 미구현 |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 미구현 | |
-| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 미구현 | |
+| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
 | 재계획(조정안 → 승인/거절 → 이력) | 미구현 | 핵심 마일스톤(Phase 5) |
 | 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
 | 기억(Memory) | 미구현 | 진술/추론 구분 |

@@ -42,3 +42,11 @@ async def add(db: AsyncSession, task: Task) -> Task:
     db.add(task)
     await db.flush()
     return task
+
+
+async def list_week_load_tasks(db: AsyncSession, user_id: str, week_start: date) -> Sequence[Task]:
+    """부하 계산 대상: 그 주에 배정된 todo·partial 작업."""
+    stmt = _owned().where(
+        Goal.user_id == user_id, Task.week_start == week_start, Task.status.in_(("todo", "partial"))
+    )
+    return (await db.execute(stmt.order_by(Task.id))).scalars().all()

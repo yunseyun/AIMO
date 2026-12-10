@@ -70,7 +70,7 @@
 
 - 그 주에 `WeeklyAvailability` 행이 없으면 지난주 확정값(`source=last_week`), 그것도 없으면 기본 패턴 합계(`source=pattern`)로 `confirmed=false` 행을 만든다. 둘 다 없는 첫 사용 상태만 가용 시간 미입력이다.
 - [좋아]는 같은 행을 `confirmed=true`로, [바꿀래]는 새 값과 `source=user`로, 대화로 바뀐 값은 `source=chat`으로 즉시 갱신한다. 기본 패턴은 바꾸지 않는다.
-- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다.
+- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다. 구현: `AvailabilityChange(user_id, week_start, kind = set/confirm/undo, before_minutes·source·confirmed, after_*, undone_by_id)`. `before_*`가 `null`이면 변경 전 행이 없었다는 뜻이다.
 - 여유 비율은 서버 설정값 하나(MVP 20%)로 관리하며 행에 저장하지 않는다.
 - 주간 부하 계산은 조회한 `week_start`에 배정된 `todo`·`partial` 작업만 대상으로 한다.
 - 학생이 수업·근로를 제외하고 입력한 가용 시간에서는 고정 일정 시간을 다시 차감하지 않는다.

@@ -77,6 +77,7 @@ AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 
 | `DATABASE_URL` | 기본 `sqlite:///./aimo.db`. 운영은 Supabase `postgresql://...` (직접 연결이 안 되면 Session pooler 주소) | 확정 |
 | `CORS_ORIGINS` | 기본 `*`. 배포 시 Vercel 도메인으로 제한 (쉼표 구분) | 확정 |
 | `ENABLE_DEV_ROUTES` | `/dev/*` 활성화. **운영에서는 반드시 `false`** | 확정 |
+| `PLANNING_BUFFER_PERCENT` | 주간 부하 계산 여유 비율(%). 배정 한도 = `floor(가용 분 × (1 − 비율/100))`. 기본 `20` | 확정 |
 | `SUPABASE_URL` | Supabase 프로젝트 주소(`https://<ref>.supabase.co`). 비대칭 서명 키(ES256·RS256) 토큰의 공개 키를 `/auth/v1/.well-known/jwks.json`에서 조회하고, 발급자(`iss`)를 검증한다 | 확정 |
 | `SUPABASE_JWT_SECRET` | 레거시 공유 시크릿(HS256)으로 서명한 토큰 검증용. 프로젝트가 비대칭 서명 키만 쓰면 비워 둔다 | 확정 |
 | `OPENAI_API_KEY` | 학교 제공 BAZE API 인증키. 서버 환경 변수로 관리하며 Git에 커밋하지 않는다. | 반영 |
