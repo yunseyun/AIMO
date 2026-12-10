@@ -10,6 +10,7 @@ from app.schemas.goal import (
     GoalCreate, GoalOut, GoalUpdate, MilestoneCreate, MilestoneUpdate, MilestoneWithTasks, RoadmapOut,
 )
 from app.schemas.task import TaskOut
+from app.services import reward_service
 from app.utils.time import today_kst
 
 GOAL_NOT_FOUND = "목표를 찾을 수 없습니다."
@@ -144,6 +145,7 @@ async def complete_milestone(db: AsyncSession, user_id: str, milestone_id: int) 
             raise NotFoundError(MILESTONE_NOT_FOUND)
         if milestone.status != "done":
             milestone.status, milestone.completed_at = "done", datetime.now(UTC)
+            await reward_service.grant_achievement(db, user_id, "milestone", milestone.id)
             await db.flush()
         return milestone
 
@@ -157,5 +159,6 @@ async def complete_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
             raise NotFoundError(GOAL_NOT_FOUND)
         if goal.status != "done":
             goal.status, goal.completed_at = "done", datetime.now(UTC)
+            await reward_service.grant_achievement(db, user_id, "goal", goal.id)
             await db.flush()
         return goal

@@ -10,6 +10,7 @@ from app.models import ProgressEvent, Task
 from app.repositories import progress_repository, task_repository, user_repository
 from app.schemas.progress import CorrectionIn, ProgressIn, ProgressResult, _ProgressFields
 from app.schemas.task import TaskOut
+from app.services import reward_service
 from app.services.task_service import TASK_NOT_FOUND
 from app.utils.time import today_kst
 
@@ -58,6 +59,8 @@ async def _latest_target(db: AsyncSession, task: Task, event_id: int) -> Progres
 
 async def _finish(db, user_id, task: Task, before: tuple, event: ProgressEvent) -> ProgressResult:
     await progress_repository.add(db, event)
+    # 완료 여부가 바뀌면 도토리 지급·회수 (같은 트랜잭션)
+    await reward_service.on_task_status_change(db, user_id, task, before[0] == "done", event.id)
     if _state(task) != before:
         # 진행률·배정이 바뀌면 부하가 바뀐다
         await user_repository.bump_plan_version(db, user_id)

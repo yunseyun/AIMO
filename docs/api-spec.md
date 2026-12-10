@@ -126,7 +126,7 @@ Swagger: `{API_URL}/docs`
 | --- | --- | --- | --- | --- |
 | GET | `/reviews/weekly?week=` | 주간 리포트 (근거 수치 + 서술) | F | 초안 |
 | POST | `/reviews/weekly` | 주간 리포트 생성 (코드가 수치 계산 → B2가 서술) | B2 | 초안 |
-| GET | `/rewards` | 도토리 잔액과 지급 이력 | F | 초안 |
+| GET | `/rewards` | 도토리 잔액과 지급 이력. 아래 [보상 API 상세 계약](#보상-api-상세-계약초안) 참고 | F | 초안 |
 
 ### 기억 API 상세 계약(초안)
 
@@ -194,6 +194,31 @@ Swagger: `{API_URL}/docs`
   "references":[{"task_id":1},{"task_id":2,"event_id":5}]
 }
 ```
+
+### 보상 API 상세 계약(초안)
+
+도토리는 코드가 지급한다(`docs/AIMO-S03-policy.md` 11번). B2·프론트는 지급을 요청하지 않고 결과만 조회한다.
+
+`GET /rewards` 응답 예시(`200`)
+
+```json
+{
+  "acorns":14,
+  "task_minutes":120,
+  "carry_minutes":0,
+  "history":[
+    {"id":2,"reward_type":"milestone","target_id":1,"minutes_delta":0,"acorn_delta":10,"created_at":"2026-11-23T05:31:00Z"},
+    {"id":1,"reward_type":"task","target_id":2,"minutes_delta":120,"acorn_delta":4,"created_at":"2026-11-23T05:30:00Z"}
+  ]
+}
+```
+
+- `acorns`는 현재 잔액, `task_minutes`는 보상 자격이 있는 완료 작업의 고정 예상 분 합계, `carry_minutes`는 다음 도토리까지 쌓인 분(`task_minutes % 30`)이다.
+- `history`는 최근 거래부터 온다. `reward_type`은 `task`·`milestone`·`goal`·`weekly_review`, `acorn_delta`는 지급이면 양수, 회수면 음수다.
+- 지급 시점
+  - 작업: 실행 기록·정정·실행 취소로 작업이 `done`이 되거나 `done`에서 벗어날 때. 작업의 보상 분은 작업이 처음 계획에 들어갈 때의 예상 분으로 고정한다(조정안의 `set_minutes`로 바뀌지 않는다). 부분 완료는 보상하지 않는다.
+  - 마일스톤 10개·목표 30개: 달성 확인(`POST /milestones/{id}/complete`, `POST /goals/{id}/complete`) 때 대상별 1회.
+- 지급·회수는 상태 변경과 같은 트랜잭션에서 처리한다. 같은 완료 보고를 다시 보내거나 달성 확인을 다시 요청해도 추가 지급하지 않는다.
 
 ## 요청·응답 예시
 

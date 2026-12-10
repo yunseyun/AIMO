@@ -12,6 +12,7 @@ from app.models.memory import Memory
 from app.models.milestone import Milestone
 from app.models.progress import ProgressEvent
 from app.models.proposal import PROPOSAL_STATUSES, ChangeLog, ChangeProposal
+from app.models.reward import REWARD_TYPES, RewardTarget, RewardTransaction
 from app.models.semester import Semester
 from app.models.task import TASK_STATUSES, Task
 from app.models.user import User
@@ -21,4 +22,4 @@ __all__ = [
     "AvailabilityChange",
     "AvailabilityPattern",
     "WeeklyAvailability",
-    "ChangeLog", "ChangeProposal", "Conversation", "Goal", "MESSAGE_ROLES", "Message", "Memory", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]
+    "ChangeLog", "ChangeProposal", "Conversation", "Goal", "MESSAGE_ROLES", "Message", "Memory", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "REWARD_TYPES", "RewardTarget", "RewardTransaction", "Semester", "TASK_STATUSES", "Task", "User"]

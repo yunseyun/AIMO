@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     AvailabilityChange, AvailabilityPattern, ChangeLog, ChangeProposal, Conversation, Goal, Memory, Message, Milestone,
-    ProgressEvent, Semester, Task, User, WeeklyAvailability,
+    ProgressEvent, RewardTarget, RewardTransaction, Semester, Task, User, WeeklyAvailability,
 )
 
 
@@ -15,6 +15,9 @@ async def reset_user_data(db: AsyncSession, user_id: str) -> None:
     proposal_ids = select(ChangeProposal.id).where(ChangeProposal.user_id == user_id)
     conversation_ids = select(Conversation.id).where(Conversation.user_id == user_id)
 
+    reward_target_ids = select(RewardTarget.id).where(RewardTarget.user_id == user_id)
+    await db.execute(delete(RewardTransaction).where(RewardTransaction.reward_target_id.in_(reward_target_ids)))
+    await db.execute(delete(RewardTarget).where(RewardTarget.user_id == user_id))
     await db.execute(delete(Message).where(Message.conversation_id.in_(conversation_ids)))
     await db.execute(delete(Conversation).where(Conversation.user_id == user_id))
     await db.execute(delete(ChangeLog).where(ChangeLog.proposal_id.in_(proposal_ids)))
@@ -31,4 +34,4 @@ async def reset_user_data(db: AsyncSession, user_id: str) -> None:
     await db.execute(delete(WeeklyAvailability).where(WeeklyAvailability.user_id == user_id))
     await db.execute(delete(AvailabilityPattern).where(AvailabilityPattern.user_id == user_id))
     await db.execute(delete(Memory).where(Memory.user_id == user_id))
-    await db.execute(update(User).where(User.id == user_id).values(plan_version=0))
+    await db.execute(update(User).where(User.id == user_id).values(plan_version=0, reward_task_minutes=0, acorn_balance=0))
