@@ -4,7 +4,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    AvailabilityChange, AvailabilityPattern, ChangeLog, ChangeProposal, Goal, Memory, Milestone,
+    AvailabilityChange, AvailabilityPattern, ChangeLog, ChangeProposal, Conversation, Goal, Memory, Message, Milestone,
     ProgressEvent, Semester, Task, User, WeeklyAvailability,
 )
 
@@ -13,7 +13,10 @@ async def reset_user_data(db: AsyncSession, user_id: str) -> None:
     goal_ids = select(Goal.id).where(Goal.user_id == user_id)
     task_ids = select(Task.id).where(Task.goal_id.in_(goal_ids))
     proposal_ids = select(ChangeProposal.id).where(ChangeProposal.user_id == user_id)
+    conversation_ids = select(Conversation.id).where(Conversation.user_id == user_id)
 
+    await db.execute(delete(Message).where(Message.conversation_id.in_(conversation_ids)))
+    await db.execute(delete(Conversation).where(Conversation.user_id == user_id))
     await db.execute(delete(ChangeLog).where(ChangeLog.proposal_id.in_(proposal_ids)))
     await db.execute(delete(ChangeProposal).where(ChangeProposal.user_id == user_id))
     # 정정·취소 이벤트가 원본을 참조하므로 참조를 먼저 끊는다

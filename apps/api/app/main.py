@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
-from app.routers import dev, goals, health, memories, milestones, planning, progress, proposals, semesters, tasks
+from app.routers import conversations, dev, goals, health, memories, milestones, planning, progress, proposals, semesters, tasks
 
 
 async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -40,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(progress.router)
     app.include_router(proposals.router)
     app.include_router(memories.router)
+    app.include_router(conversations.router)
     if settings.enable_dev_routes:
         app.include_router(dev.router)
     return app

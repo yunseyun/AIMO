@@ -90,3 +90,22 @@ async def test_reseed_resets_and_keeps_other_users(dev_api):
     assert len((await dev_api.get("/memories", headers=auth(USER_A))).json()) == 1
     # 다른 사용자 데이터는 그대로
     assert (await dev_api.get("/goals", headers=auth(USER_B))).json() == b_goals
+
+
+async def test_reseed_clears_conversations(dev_api, session_factory):
+    from app.schemas.conversation import MessageCreate
+    from app.services import conversation_service
+
+    seed = (await dev_api.post("/dev/seed", headers=auth(USER_A))).json()
+    p = (await dev_api.post("/proposals", json={"week_start": seed["week_start"], "reason": "r",
+                                                "changes": [{"task_id": seed["task_ids"]["핵심 기능 코딩"], "action": "postpone"}]},
+                            headers=auth(USER_A))).json()
+    async with session_factory() as s:
+        cid = (await conversation_service.start_conversation(s, USER_A)).id
+    async with session_factory() as s:
+        await conversation_service.add_message(s, USER_A, cid, MessageCreate(role="user", content="조정해 줘"))
+    async with session_factory() as s:
+        await conversation_service.set_pending_proposal(s, USER_A, cid, p["id"])
+
+    assert (await dev_api.post("/dev/seed", headers=auth(USER_A))).status_code == 200
+    assert (await dev_api.get("/conversations", headers=auth(USER_A))).json() == []
