@@ -16,7 +16,7 @@
 
 - **Frontend:** Next.js · React · TypeScript · Tailwind CSS · shadcn/ui · Zustand · TanStack Query
 - **Backend:** Python 3.11+ · FastAPI · SQLAlchemy 2.x · Alembic · Pydantic v2
-- **AI:** OpenAI Responses API + Function Calling (직접 호출). 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
+- **AI:** 학교 제공 BAZE API Gateway + OpenAI Python SDK (Responses API 직접 호출). 초기 연결 테스트 모델은 GPT-5.2이며, 기본 텍스트 응답을 검증하였다. Function Calling 및 Structured Outputs는 추후 검증한다. 멀티 에이전트·RAG·Vector DB는 쓰지 않는다. 복잡해지면 LangGraph 검토.
 - **DB/Auth:** PostgreSQL + Supabase(인증). 로컬 개발 기본값은 SQLite.
 - **배포:** Vercel(web) + Render(api) + Supabase(DB)
 - **테스트:** pytest, Playwright
@@ -85,11 +85,14 @@ aimo/
 | 작업 성격 | 먼저 볼 문서 |
 |---|---|
 | 에이전트 정책·권한·기억·회고 규칙 확인 | [docs/service-policy.md](docs/service-policy.md) |
+| **MVP 정책 결정 사항(가용 시간·진행 기록·승인·도토리 등)** | [docs/AIMO-S03-policy.md](docs/AIMO-S03-policy.md) |
 | 엔티티·상태값·컨텍스트 경계 확인 | [docs/domain-design.md](docs/domain-design.md) |
+| 테이블·필드·제약조건 상세 | [docs/data-model.md](docs/data-model.md) |
 | 스택·환경변수·배포·운영 | [docs/architecture.md](docs/architecture.md) |
 | 코딩 컨벤션·네이밍·에러 처리·테스트 | [docs/conventions.md](docs/conventions.md) |
 | API 엔드포인트·요청/응답 형식·구현 상태 | [docs/api-spec.md](docs/api-spec.md) |
 | 개발 단계(Phase)·**구현 현황** | [docs/roadmap.md](docs/roadmap.md) |
+| 캐릭터 포즈·`mascot` 상태 키 | [docs/character-guide.md](docs/character-guide.md) |
 | 담당자·파일 소유권·협업 규칙 | [docs/team.md](docs/team.md) |
 | **커밋 메시지·브랜치·PR·Issue/PR 템플릿** | [docs/git-workflow.md](docs/git-workflow.md) |
 | **아직 결정 안 된 항목(임의 결정 금지)** | [docs/open-decisions.md](docs/open-decisions.md) |
