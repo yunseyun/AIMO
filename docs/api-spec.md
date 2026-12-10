@@ -233,6 +233,15 @@ Swagger: `{API_URL}/docs`
 - `unassigned_tasks`에는 `milestone_id`가 `null`인 작업이 들어간다. 마일스톤에 연결되어 있고 주만 미배정인 작업은 해당 마일스톤의 `tasks`에 들어간다.
 - 같은 목표에 작업을 나중에 추가할 때는 `POST /goals/1/tasks`에 저장된 `milestone_id`를 보낸다. 예: `{"title":"기능 후보 정리","est_minutes":45,"done_criteria":"핵심 기능 3개 작성","milestone_id":10,"week_start":"2026-11-30"}`.
 
+### 작업 조회·추가·수정
+
+- 작업 응답 객체는 로드맵의 작업과 같다: `{"id","goal_id","milestone_id","title","est_minutes","done_criteria","week_start","status","progress_percent"}`.
+- `GET /tasks`는 `id` 순서의 배열을 반환한다. 다른 사용자의 작업은 포함하지 않는다. `status`가 상태 값 5개 외의 값이면 `422`다.
+- `GET /tasks/{id}`: 없거나 다른 사용자의 작업이면 `404` `{"detail":"작업을 찾을 수 없습니다."}`.
+- `POST /goals/{id}/tasks`: 성공하면 `201`과 작업 객체. 목표가 없거나 다른 사용자 소유면 `404`다. `milestone_id`가 같은 목표의 마일스톤이 아니면 `422` `{"detail":"milestone_id가 이 목표의 마일스톤이 아닙니다."}`. `done_criteria`는 필수다.
+- `PATCH /tasks/{id}`: `title`·`done_criteria`만 받고 보낸 필드만 수정해 `200`과 작업 객체를 반환한다. 두 필드는 `null`로 비울 수 없다. 예상 시간·주 배정·상태 등 다른 필드를 보내면 `422`다(예상 시간·주 배정은 조정안, 상태·진행률은 실행 기록 절차를 따른다).
+- 계획 버전: 주에 배정된 작업이 생기면(`POST /goals`, `POST /goals/{id}/tasks`에서 `week_start`가 있는 작업) 서버가 계획 버전을 1 올린다. 제목·완료 기준 수정과 주 미배정 작업 추가는 부하에 영향이 없어 올리지 않는다.
+
 ### 작업 실행 기록 등록·조회·정정
 
 `POST /tasks/2/progress` 요청 예시

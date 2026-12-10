@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.task import TaskOut, check_monday
+
 Title = Field(min_length=1, max_length=200)
 
 
@@ -18,12 +20,7 @@ class GoalTaskIn(BaseModel):
     milestone_index: int | None = None  # 이 요청의 milestones 배열 인덱스 (0부터)
     week_start: date | None = None  # 배정할 주의 월요일
 
-    @field_validator("week_start")
-    @classmethod
-    def _monday(cls, v: date | None) -> date | None:
-        if v is not None and v.weekday() != 0:
-            raise ValueError("week_start는 월요일 날짜여야 합니다.")
-        return v
+    _monday = field_validator("week_start")(check_monday)
 
 
 class GoalCreate(BaseModel):
@@ -52,20 +49,6 @@ class GoalOut(BaseModel):
     completion_criteria: str | None
     deadline: date | None
     status: str
-
-
-class TaskOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    goal_id: int
-    milestone_id: int | None
-    title: str
-    est_minutes: int
-    done_criteria: str | None
-    week_start: date | None
-    status: str
-    progress_percent: int
 
 
 class MilestoneWithTasks(BaseModel):

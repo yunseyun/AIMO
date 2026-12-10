@@ -4,8 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import ConflictError, NotFoundError
 from app.models import Goal, Milestone, Task
-from app.repositories import goal_repository, semester_repository
-from app.schemas.goal import GoalCreate, GoalOut, MilestoneWithTasks, RoadmapOut, TaskOut
+from app.repositories import goal_repository, semester_repository, user_repository
+from app.schemas.goal import GoalCreate, GoalOut, MilestoneWithTasks, RoadmapOut
+from app.schemas.task import TaskOut
 from app.utils.time import today_kst
 
 GOAL_NOT_FOUND = "목표를 찾을 수 없습니다."
@@ -47,6 +48,9 @@ async def create_goal(db: AsyncSession, user_id: str, data: GoalCreate) -> Goal:
             for t in data.tasks
         ]
         await goal_repository.add_all(db, tasks)
+        if any(t.week_start is not None for t in tasks):
+            # 주에 배정된 작업이 생기면 그 주의 부하가 바뀐다 (S-03 9번)
+            await user_repository.bump_plan_version(db, user_id)
     return goal
 
 
