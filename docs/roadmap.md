@@ -44,7 +44,7 @@
 
 기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
 
-현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), 대화 저장(#48), `GET /me`(#50), 달성 확인(#52), 도토리 보상(#54), 주간 회고(#56), 재계획 되돌리기(#58), 보관/복원(#60), 대화 삭제(#62), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23).**
+현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), 대화 저장(#48), `GET /me`(#50), 달성 확인(#52), 도토리 보상(#54), 주간 회고(#56), 재계획 되돌리기(#58), 보관/복원(#60), 대화 삭제(#62), 학기 수정(#64), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23).**
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
@@ -54,7 +54,7 @@
 | Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
 | 인증 (Supabase JWT 검증) | 완료 | #14 — `deps.get_current_user_id`, 첫 인증 시 `User` 생성. 실제 Supabase 프로젝트 토큰(ES256·JWKS)으로 검증 완료 — 정상 토큰 통과, 서명 변조·형식 오류 토큰 거부 |
 | 현재 사용자 (`GET /me`) | 완료 | #50 — `{id, name}` |
-| 학기(Semester) 관리 | 부분 완료 | #17 — `POST /semesters`, `GET /semesters/current`. 학기 수정은 미구현 |
+| 학기(Semester) 관리 | 완료 | #17 — `POST /semesters`, `GET /semesters/current`. #64 — 학기 수정 `PATCH /semesters/{id}`(범위 벗어난 할 일은 `409` + `affected`) |
 | 목표·마일스톤·작업 저장/조회, 로드맵 | 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. `feat/goal-edit` — `PATCH /goals/{id}`, `POST /goals/{id}/milestones`, `PATCH /milestones/{id}`. #52 — 달성 확인 `POST /milestones/{id}/complete`, `POST /goals/{id}/complete`. #60 — 보관/복원 `POST /{goals|milestones|tasks}/{id}/archive`·`/restore`(PR #21 초안 형식) |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. #54 — 도토리 지급·회수 연동 |
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |

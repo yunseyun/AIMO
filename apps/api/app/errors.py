@@ -15,3 +15,10 @@ class ConflictError(HTTPException):
 
     def __init__(self, detail: str):
         super().__init__(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+class AffectedConflictError(Exception):
+    """409에 영향받는 항목을 함께 돌려준다: {"detail": ..., "affected": {...}} (학기 수정 범위 충돌)."""
+
+    def __init__(self, detail: str, affected: dict):
+        self.detail, self.affected = detail, affected
