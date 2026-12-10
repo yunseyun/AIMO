@@ -3,8 +3,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.config import get_settings
-from app.routers import goals, health, memories, planning, progress, proposals, semesters, tasks
+from app.config import Settings, get_settings
+from app.routers import dev, goals, health, memories, planning, progress, proposals, semesters, tasks
 
 
 async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -16,8 +16,8 @@ async def _validation_error(_request: Request, exc: RequestValidationError) -> J
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
 
 
-def create_app() -> FastAPI:
-    settings = get_settings()
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
     app = FastAPI(title="AIMO API")
 
     origins = settings.cors_origin_list
@@ -39,6 +39,8 @@ def create_app() -> FastAPI:
     app.include_router(progress.router)
     app.include_router(proposals.router)
     app.include_router(memories.router)
+    if settings.enable_dev_routes:
+        app.include_router(dev.router)
     return app
 
 

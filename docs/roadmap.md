@@ -62,7 +62,7 @@
 | 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
 | 회고(Review) 수치 계산 | 미구현 | |
 | 보상(Reward) · 멱등 지급 | 미구현 | |
-| 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 미구현 | |
+| 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
 | 배포 (Render + Supabase) | 미구현 | |
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
