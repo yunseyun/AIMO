@@ -37,7 +37,7 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/me` | 현재 사용자 정보 | F | 초안 |
+| GET | `/me` | 현재 사용자 정보 `{"id":"8f14e45f-…","name":null}`. `id`는 Supabase 사용자 UUID, `name`은 아직 설정하지 않았으면 `null`. 첫 인증 요청 때 사용자 행을 만든다 | F | 초안 |
 | POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` | F | 초안 |
 | GET | `/semesters/current` | 현재 학기(종료일이 오늘 이후인 학기 중 시작일이 가장 빠른 학기). 없으면 `404` | F, B2 | 초안 |
 
