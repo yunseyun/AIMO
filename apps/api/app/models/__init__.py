@@ -7,6 +7,7 @@ from app.models.availability import (
     WeeklyAvailability,
 )
 from app.models.goal import Goal
+from app.models.memory import Memory
 from app.models.milestone import Milestone
 from app.models.progress import ProgressEvent
 from app.models.proposal import PROPOSAL_STATUSES, ChangeLog, ChangeProposal
@@ -19,4 +20,4 @@ __all__ = [
     "AvailabilityChange",
     "AvailabilityPattern",
     "WeeklyAvailability",
-    "ChangeLog", "ChangeProposal", "Goal", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]
+    "ChangeLog", "ChangeProposal", "Goal", "Memory", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]

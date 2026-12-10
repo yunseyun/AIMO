@@ -141,6 +141,9 @@ Swagger: `{API_URL}/docs`
 
 - `kind`는 기억의 출처(`stated` 또는 `inferred`), `status`는 추천 사용 설정(`active` 또는 `off`)이다. 추론 기억은 `active`이고 `last_confirmed_at`이 있을 때만 장기 추천에 사용한다.
 - 끄면 설정 목록에 남고 추천에서 제외한다. 삭제하면 추천용 기억과 연결된 근거 참조를 제거한다. 원본 대화 삭제는 별도 동작이다.
+- 기억 생성 HTTP 경로는 없다. B2가 대화에서 저장할 때 `memory_service.create_memory(db, user_id, MemoryCreate)`를 호출한다. 추천에 쓸 기억은 `memory_service.list_usable_memories`(켜져 있고, 추론 기억은 확인된 것만)로 조회한다.
+- `PATCH`는 `content`·`scope`·`status`만 받는다. `content`·`status`는 `null`로 비울 수 없고 `scope`는 `null`로 비울 수 있다. `kind` 등 다른 필드는 `422`다.
+- 없거나 다른 사용자의 기억이면 `404` `{"detail":"기억을 찾을 수 없습니다."}`.
 
 ### 주간 회고 API 상세 계약(초안)
 

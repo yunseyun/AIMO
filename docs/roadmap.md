@@ -59,7 +59,7 @@
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
 | 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. 승인 후 되돌리기(PR #21 초안)는 미구현 |
 | 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
-| 기억(Memory) | 미구현 | 진술/추론 구분 |
+| 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
 | 회고(Review) 수치 계산 | 미구현 | |
 | 보상(Reward) · 멱등 지급 | 미구현 | |
 | 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 미구현 | |
