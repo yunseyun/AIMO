@@ -63,6 +63,7 @@
 | 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
 | 회고(Review) 수치 계산 | 완료 | #56 — `POST /reviews/weekly`, `GET /reviews/weekly?week=`. 실행일 기준 작업별 최신 기록 집계, B2용 `set_narrative`, 회고 도토리 3개 |
 | 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개 |
+| B2 도구용 서비스 함수 목록 | 완료 | #68 — `docs/b1-service-functions.md` (입력·반환·오류·승인 구분, 가짜 도구 대응표) |
 | 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
 | 배포 (Render + Supabase) | 부분 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). 전체 마이그레이션의 PostgreSQL SQL 렌더링 확인. 실제 Render·Supabase DB 연결은 미진행 |
 

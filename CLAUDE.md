@@ -91,6 +91,7 @@ aimo/
 | 스택·환경변수·배포·운영 | [docs/architecture.md](docs/architecture.md) |
 | 코딩 컨벤션·네이밍·에러 처리·테스트 | [docs/conventions.md](docs/conventions.md) |
 | API 엔드포인트·요청/응답 형식·구현 상태 | [docs/api-spec.md](docs/api-spec.md) |
+| **B2 도구가 호출할 B1 서비스 함수** | [docs/b1-service-functions.md](docs/b1-service-functions.md) |
 | 개발 단계(Phase)·**구현 현황** | [docs/roadmap.md](docs/roadmap.md) |
 | 캐릭터 포즈·`mascot` 상태 키 | [docs/character-guide.md](docs/character-guide.md) |
 | 담당자·파일 소유권·협업 규칙 | [docs/team.md](docs/team.md) |
