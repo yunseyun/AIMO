@@ -82,7 +82,10 @@ Swagger: `{API_URL}/docs`
 | GET/PUT | `/availability-pattern` | 온보딩에서 받은 기본 패턴 `{weekday_minutes, weekend_minutes}` 조회·저장 | F | 확정 |
 | POST | `/availability/{week_start}/confirm` | [좋아]. 제안값(`confirmed=false`)을 그대로 확정한다. | F | 확정 |
 | POST | `/availability/{week_start}/undo` | [실행 취소]. 해당 주의 직전 값·출처·확인 상태를 복원한다. 이후 변경이 있으면 `409`. | F, B2 | 확정 |
-| GET/POST/PATCH/DELETE | `/constraints` | 고정 일정(수업·알바·팀플) 관리 | F, B2 | 초안 |
+| GET | `/constraints` | 내 고정 일정(수업·알바·팀플) 목록. 없으면 `[]` | F, B2 | 초안 |
+| POST | `/constraints` | 고정 일정 추가 `{title, day_of_week, start_time, end_time, valid_from?, valid_until?}` → `201` | F, B2 | 초안 |
+| PATCH | `/constraints/{id}` | 보낸 필드만 수정 → `200` | F, B2 | 초안 |
+| DELETE | `/constraints/{id}` | 고정 일정 삭제 → `204`. 없거나 다른 사용자 소유면 `404` | F, B2 | 초안 |
 | GET | `/calendar?view=week&start=` | 주/월 단위 시간 배치 (CalendarView용) | F | 초안 |
 
 ### 재계획
