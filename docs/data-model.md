@@ -96,14 +96,15 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. 가용 시간 변경은 조정안에 담지 않는다. |
-| ChangeLog | `id`, `proposal_id`, `task_id`, `field`, `before`, `after` | 승인으로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
+| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `approved_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`, `approved_plan_version`은 승인 직후 버전이다(되돌리기 검사용). `status`는 `pending`·`approved`·`rejected`·`reverted`. 가용 시간 변경은 조정안에 담지 않는다. |
+| ChangeLog | `id`, `proposal_id`, `kind`, `task_id`, `field`, `before`, `after`, `created_at` | 승인(`kind = apply`) 또는 되돌리기(`kind = revert`)로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
 
 - 사용자가 말한 가용 시간은 조정안을 만들기 전에 `WeeklyAvailability`에 즉시 기록한다(4번).
 - 제안을 만들면 `ChangeProposal.status = pending`이다. 이 시점에는 작업 배정을 변경하지 않는다.
 - 승인하면 현재 `plan_version`과 `base_plan_version`을 비교한다. 같으면 작업 변경, `plan_version` 증가, 변경 이력 저장, `approved` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 아무것도 바꾸지 않고 충돌로 응답한다.
 - 거절하면 `rejected`로 전환한다. 이미 기록된 실행 실적과 가용 시간은 유지한다.
-- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경과 승인 후 되돌리기는 API 계약이 정해지면 확장한다.
+- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경은 API 계약이 정해지면 확장한다.
+- 되돌리기: 현재 `plan_version`이 `approved_plan_version`과 같을 때만 승인 이력의 `before` 값으로 작업을 복원하고, `plan_version` 증가·`revert` 이력·`reverted` 전환을 한 트랜잭션으로 처리한다.
 
 ## 7. 대화와 메시지
 

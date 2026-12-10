@@ -20,7 +20,7 @@ Swagger: `{API_URL}/docs`
 ## 상태 값
 
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
-- `Proposal.status`: `pending` · `approved` · `rejected`
+- `Proposal.status`: `pending` · `approved` · `rejected` · `reverted`(승인 후 되돌리기)
 - `Memory.kind`: `stated` · `inferred` (초안)
 - `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (상황별 의미와 포즈는 `docs/character-guide.md`)
 
@@ -102,6 +102,7 @@ Swagger: `{API_URL}/docs`
 | POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정 |
 | POST | `/proposals/{id}/reject` | 거절 | F | 확정 |
 | GET | `/proposals/{id}/logs` | 변경 이력 조회 | F | 확정 |
+| POST | `/proposals/{id}/revert` | [재계획 되돌리기]. 승인 이후 계획이 바뀌지 않았을 때만 변경 전 작업 값을 복원한다. 아래 [재계획 되돌리기](#post-proposalsidrevert-초안) 참고 | F | 초안 |
 
 ### 채팅 · 대화
 
@@ -419,7 +420,7 @@ Swagger: `{API_URL}/docs`
 - `postpone`은 작업을 `postponed`로 바꾸고 `week_start`를 `null`(미배정)로 만든다. 진행률과 실행 이력은 보존한다. 다음 주 재배정은 같은 작업에 새 `week_start`를 기록하며, 진행률 0%면 `todo`, 1~99%면 `partial`로 돌아간다.
 - `base_plan_version`은 조정안을 만들 때의 사용자 계획 버전이다. 서버는 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 버전을 올린다.
 - `pending` 동안 작업 배정은 기존 값이다(가용 시간 240분은 이미 기록됨). 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 작업 배정만 유지되고, 가용 시간 240분과 `needs_adjustment` 상태는 남는다. 가용 시간을 되돌리려면 별도로 `POST /availability/2026-11-23/undo`를 호출한다.
-- 마감·우선순위·범위 변경과 승인 후 되돌리기는 확장 항목이다. 현재 두 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다.
+- 마감·우선순위·범위 변경은 확장 항목이다. 현재 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다. 승인 후 되돌리기는 아래 [재계획 되돌리기](#post-proposalsidrevert-초안)를 따른다.
 - 요청: `reason`(필수), `changes`(1개 이상, 적은 순서대로 적용), `week_start`(영향을 계산할 주, 생략 시 이번 주). 같은 작업에 여러 액션을 넣을 수 있다(예: `postpone` 후 `assign_week`). 액션에 필요 없는 필드나 정의되지 않은 필드를 보내면 `422`다.
 - 대상 작업이 없거나 다른 사용자 소유면 `404`, `done`·`skipped` 작업이면 `409` `{"detail":"완료했거나 건너뛴 작업은 조정할 수 없습니다."}`.
 - `impact.after_proposal`은 승인 시와 같은 규칙으로 변경을 적용한 사본으로 계산한다. 다른 주에서 이 주로 옮겨 오는 작업도 반영한다.
@@ -436,14 +437,38 @@ Swagger: `{API_URL}/docs`
 - 버전이 다르면 `409`와 `{"detail":"계획이 바뀌어 새 조정안이 필요해요."}`를 반환한다. B2는 최신 값으로 새 조정안을 만든다.
 - 같은 승인(또는 거절)을 다시 보내면 최초 처리 결과를 `200`으로 반환한다. 이미 거절한 조정안을 승인하거나 그 반대를 요청하면 `409`와 `{"detail":"이미 처리한 조정안입니다."}`다.
 
-승인 후 `GET /proposals/12/logs` 응답 예시(`200`)
+승인 후 `GET /proposals/12/logs` 응답 예시(`200`). `kind`는 승인 반영이면 `apply`, 되돌리기면 `revert`다.
 
 ```json
 [
-  {"id":1,"proposal_id":12,"task_id":4,"field":"status","before":"todo","after":"postponed"},
-  {"id":2,"proposal_id":12,"task_id":4,"field":"week_start","before":"2026-11-23","after":null}
+  {"id":1,"proposal_id":12,"kind":"apply","task_id":4,"field":"status","before":"todo","after":"postponed","created_at":"2026-11-23T05:30:00Z"},
+  {"id":2,"proposal_id":12,"kind":"apply","task_id":4,"field":"week_start","before":"2026-11-23","after":null,"created_at":"2026-11-23T05:30:00Z"}
 ]
 ```
+
+### POST /proposals/{id}/revert (초안)
+
+승인한 조정안을 [재계획 되돌리기]로 원래대로 돌린다(`docs/AIMO-S03-policy.md` 12번). 요청 본문은 `{}`다.
+
+| 조정안 상태 | 조건 | 결과 |
+| --- | --- | --- |
+| `approved` | 현재 계획 버전 = 승인 직후 버전 | `200` `{"id":12,"status":"reverted"}`. 변경 전 작업 값 복원, 계획 버전 증가, 되돌리기 이력 추가를 한 트랜잭션으로 처리한다 |
+| `approved` | 승인 이후 진행률·배정·가용 시간 등이 바뀌어 버전이 다름 | `409` `{"detail":"승인 이후 계획이 바뀌어 되돌릴 수 없어요. 최신 계획을 확인해 주세요."}`. 아무것도 바꾸지 않는다 |
+| `reverted` | 같은 요청 재전송 | 최초 처리 결과를 `200`으로 반환한다 |
+| `pending` · `rejected` | — | `409` `{"detail":"승인된 조정안만 되돌릴 수 있어요."}` |
+
+- 서버는 승인할 때 승인 직후의 `plan_version`을 조정안의 `approved_plan_version`에 저장하고, 되돌리기 요청 시 현재 버전과 비교한다. 응답에는 노출하지 않는다.
+- 되돌리기 이력은 같은 `proposal_id`로 `kind: "revert"`를 붙여 남기고, 승인 이력을 나중 것부터 `before`/`after`를 바꿔 기록한다. 위 예시를 되돌리면 다음 이력이 추가된다.
+
+```json
+[
+  {"id":3,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":null,"after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"},
+  {"id":4,"proposal_id":12,"kind":"revert","task_id":4,"field":"status","before":"postponed","after":"todo","created_at":"2026-11-23T05:40:00Z"}
+]
+```
+
+- 되돌린 조정안(`reverted`)은 다시 승인할 수 없다(`409`). 다시 적용하려면 새 조정안을 만든다.
+- 프론트는 ReplanCard의 승인 결과 영역에 [되돌리기]를 표시하고, `409`면 버튼을 비활성화한 뒤 최신 계획을 다시 조회한다.
 
 ## POST /chat 응답 계약(초안)
 

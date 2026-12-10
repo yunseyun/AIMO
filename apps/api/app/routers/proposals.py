@@ -36,3 +36,8 @@ async def reject(proposal_id: int, user_id: CurrentUserId, db: Db):
 @router.get("/{proposal_id}/logs", response_model=list[ChangeLogOut])
 async def list_logs(proposal_id: int, user_id: CurrentUserId, db: Db):
     return await proposal_service.list_logs(db, user_id, proposal_id)
+
+
+@router.post("/{proposal_id}/revert", response_model=ProposalDecision)
+async def revert(proposal_id: int, user_id: CurrentUserId, db: Db):
+    return await proposal_service.revert(db, user_id, proposal_id)

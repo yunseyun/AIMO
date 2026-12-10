@@ -3,6 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.common import UtcDatetime
 from app.schemas.planning import LoadFigures
 from app.schemas.task import check_monday
 
@@ -72,7 +73,9 @@ class ChangeLogOut(BaseModel):
 
     id: int
     proposal_id: int
+    kind: str  # apply · revert
     task_id: int | None
     field: str
     before: Any
     after: Any
+    created_at: UtcDatetime
