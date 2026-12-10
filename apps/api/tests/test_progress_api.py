@@ -51,7 +51,7 @@ async def test_partial_record_matches_spec(api, tasks, session_factory):
     out = res.json()
     assert out["task"] == {"id": tid, "goal_id": out["task"]["goal_id"], "milestone_id": None,
                            "title": "유사 서비스 조사", "est_minutes": 90, "done_criteria": "비교표 작성",
-                           "week_start": WEEK, "status": "partial", "progress_percent": 50}
+                           "week_start": WEEK, "status": "partial", "progress_percent": 50, "archived_at": None}
     assert await _pv(session_factory) == pv + 1
 
     hist = (await api.get(f"/tasks/{tid}/progress", headers=auth(USER_A))).json()

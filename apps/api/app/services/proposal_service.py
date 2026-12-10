@@ -16,6 +16,7 @@ from app.services import planning_service
 from app.services.task_service import TASK_NOT_FOUND
 
 PROPOSAL_NOT_FOUND = "조정안을 찾을 수 없습니다."
+TASK_ARCHIVED = "보관한 작업이에요. 먼저 복원해 주세요."
 ADJUSTABLE = ("todo", "partial", "postponed")
 TRACKED_FIELDS = ("status", "week_start", "est_minutes")
 
@@ -67,6 +68,8 @@ async def create_proposal(db: AsyncSession, user_id: str, week_start: date, data
             task = targets.get(c["task_id"]) or await task_repository.get_task(db, user_id, c["task_id"])
             if task is None:
                 raise NotFoundError(TASK_NOT_FOUND)
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
             if task.status not in ADJUSTABLE:
                 raise ConflictError("완료했거나 건너뛴 작업은 조정할 수 없습니다.")
             targets[task.id] = task
@@ -125,6 +128,8 @@ async def approve(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalD
             task = await task_repository.get_task(db, user_id, c["task_id"])
             if task is None:  # 버전이 같으면 일어나지 않지만 방어
                 raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
             before = {f: getattr(task, f) for f in TRACKED_FIELDS}
             apply_change(task, c)
             for f in TRACKED_FIELDS:
@@ -181,6 +186,8 @@ async def revert(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDe
         reverts: list[ChangeLog] = []
         for log in reversed(applied):  # 나중에 바꾼 것부터 되돌린다
             task = await task_repository.get_task(db, user_id, log.task_id)
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
             setattr(task, log.field, _field_value(log.field, log.before))
             reverts.append(ChangeLog(proposal_id=p.id, kind="revert", task_id=log.task_id, field=log.field,
                                      before=log.after, after=log.before))

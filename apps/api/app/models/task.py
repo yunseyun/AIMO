@@ -3,12 +3,12 @@ from datetime import date
 from sqlalchemy import CheckConstraint, Date, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.db.base import ArchiveMixin, Base, TimestampMixin
 
 TASK_STATUSES = ("todo", "partial", "done", "postponed", "skipped")
 
 
-class Task(TimestampMixin, Base):
+class Task(ArchiveMixin, TimestampMixin, Base):
     __tablename__ = "tasks"
     __table_args__ = (
         CheckConstraint(

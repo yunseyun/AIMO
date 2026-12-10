@@ -3,10 +3,10 @@ from datetime import date, datetime
 from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.db.base import ArchiveMixin, Base, TimestampMixin
 
 
-class Goal(TimestampMixin, Base):
+class Goal(ArchiveMixin, TimestampMixin, Base):
     __tablename__ = "goals"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

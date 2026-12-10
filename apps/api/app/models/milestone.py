@@ -3,10 +3,10 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.db.base import ArchiveMixin, Base, TimestampMixin
 
 
-class Milestone(TimestampMixin, Base):
+class Milestone(ArchiveMixin, TimestampMixin, Base):
     __tablename__ = "milestones"
     __table_args__ = (CheckConstraint("month_index >= 1", name="month_index_positive"),)
 

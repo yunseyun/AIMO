@@ -46,9 +46,9 @@ Swagger: `{API_URL}/docs`
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | POST | `/goals` | 사용자가 확정한 학기 목표·월별 마일스톤·가까운 1~2주의 작업을 함께 저장한다. | B2 → B1 | 확정 |
-| GET | `/goals` | 내 목표 목록을 반환한다. | F | 확정 |
+| GET | `/goals` | 내 목표 목록을 반환한다. 보관한 목표는 제외한다. `?archived=true`면 보관한 목표만 반환한다(보관함, 초안). | F | 확정 |
 | GET | `/goals/{id}` | 목표와 소속 학기, 달성 기준을 반환한다. | F | 확정 |
-| GET | `/goals/{id}/roadmap` | 목표, 월별 마일스톤, 각 마일스톤의 작업, 마일스톤 미연결 작업을 반환한다. | F | 확정 |
+| GET | `/goals/{id}/roadmap` | 목표, 월별 마일스톤, 각 마일스톤의 작업, 마일스톤 미연결 작업을 반환한다. 보관한 마일스톤·작업은 제외하고, `?include_archived=true`면 함께 반환한다(초안). | F | 확정 |
 | PATCH | `/goals/{id}` | `{title?, description?, completion_criteria?}` 중 보낸 필드만 수정한다. 목표의 의미나 달성 기준을 바꾸는 수정은 사용자 확인 후 요청한다. 마감·우선순위 변경은 이 경로에서 받지 않는다. | F, B2 | 초안 |
 | POST | `/goals/{id}/milestones` | 월별 결과물을 추가한다. 요청은 `{title, month_index, completion_criteria}`다. | F, B2 | 초안 |
 | PATCH | `/milestones/{id}` | `{title?, month_index?, completion_criteria?}` 중 보낸 필드를 수정한다. 중요한 단계 변경은 사용자 확인 후 요청한다. | F, B2 | 초안 |
@@ -59,14 +59,37 @@ Swagger: `{API_URL}/docs`
 | POST | `/goals/{id}/complete` | 사용자가 학기 최종 결과물 완성을 확인하면 달성을 기록한다. | F, B2 | 초안 |
 
 - 개별 마일스톤·작업 생성은 `201`, 수정·달성 확인은 `200`과 해당 리소스를 반환한다.
-- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status","completed_at"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
+- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status","completed_at","archived_at"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
 - 없거나 다른 사용자의 목표·마일스톤이면 `404` (`{"detail":"목표를 찾을 수 없습니다."}` / `{"detail":"마일스톤을 찾을 수 없습니다."}`).
 - 달성 확인 요청의 본문은 `{}`다. 이미 달성한 항목을 다시 확인해도 달성 기록과 보상은 중복 생성하지 않는다.
 - 달성 확인은 상태를 `done`으로 바꾸고 달성 시각 `completed_at`(UTC)을 기록한다. 응답은 해당 목표·마일스톤 객체다. 이미 달성한 항목을 다시 확인하면 처음 기록한 `completed_at` 그대로 `200`을 반환한다.
 - 목표·마일스톤 응답 객체에는 `completed_at`이 들어간다. 달성 전이면 `null`이다. 목표 `status`는 `active`·`done`, 마일스톤 `status`는 `todo`·`done`이다.
 - 마일스톤을 달성해도 목표 상태는 바뀌지 않는다. 목표 달성은 사용자가 따로 확인한다.
 - 하위 작업을 모두 완료하면 상위 결과물의 완성 여부를 사용자에게 확인한다. 예를 들어 자료 조사 작업이 모두 끝나도 발표 자료 자체가 완성됐는지는 별도로 확인한다.
-- 목표·마일스톤·작업의 삭제·복원은 하위 항목 보관 범위를 함께 결정해야 한다. 이 표의 개별 편집 경로는 생성·조회·수정·달성 확인까지를 정의한다.
+- 목표·마일스톤·작업은 바로 지우지 않고 **보관(archive)** 한 뒤 복원할 수 있게 한다. 경로와 하위 항목 범위는 아래 [보관·복원](#목표마일스톤작업-보관복원-초안)을 따른다.
+
+| 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
+| --- | --- | --- | --- | --- |
+| POST | `/goals/{id}/archive` | 목표와 하위 마일스톤·작업을 함께 보관한다. | F | 초안 |
+| POST | `/goals/{id}/restore` | 보관한 목표와 함께 보관된 하위 항목을 복원한다. | F | 초안 |
+| POST | `/milestones/{id}/archive` | 마일스톤과 소속 작업을 함께 보관한다. | F | 초안 |
+| POST | `/milestones/{id}/restore` | 보관한 마일스톤과 함께 보관된 작업을 복원한다. | F | 초안 |
+| POST | `/tasks/{id}/archive` | 작업 한 건을 보관한다. | F, B2 | 초안 |
+| POST | `/tasks/{id}/restore` | 보관한 작업을 복원한다. | F, B2 | 초안 |
+
+### 목표·마일스톤·작업 보관·복원 (초안)
+
+- 보관은 데이터를 지우지 않고 숨기는 동작이다. 보관한 항목은 목록·로드맵·주간 작업·부하 계산에서 제외하고, 실행 기록과 변경 이력은 보존한다. 단건 조회(`GET /goals/{id}`, `GET /tasks/{id}`)와 실행 이력 조회는 보관 후에도 된다.
+- 상위 항목을 보관하면 아직 보관하지 않은 하위 항목도 함께 보관하고, 복원하면 **그때 함께 보관된** 하위 항목만 복원한다. 이전에 따로 보관한 항목은 그대로 둔다.
+- 상위 목표나 마일스톤이 보관된 상태에서 하위 마일스톤·작업만 복원하면 `409` `{"detail":"상위 목표나 마일스톤이 보관돼 있어요. 상위 항목을 먼저 복원해 주세요."}`.
+- 하위 항목에 미치는 영향(마일스톤 수, 작업 수, 이번 주 작업 포함 여부)을 먼저 보여주고 사용자 확인 후 요청한다.
+- 주에 배정된 할 일(`todo`·`partial`)이 보관·복원되면 부하가 바뀌므로 계획 버전을 올린다. 그 전에 만든 조정안은 승인 시 `409`가 된다.
+- 요청 본문은 `{}`이고 성공하면 `200`과 해당 리소스를 반환한다. 이미 보관한 항목을 다시 보관하거나 보관하지 않은 항목을 복원하면 현재 상태를 `200`으로 반환한다.
+- 목표·마일스톤·작업 응답에는 `archived_at`(보관하지 않았으면 `null`)이 들어간다. 서버는 함께 보관한 묶음을 `archive_group_id`로 저장하고 응답에 노출하지 않는다.
+- 보관함 조회(MVP): 보관한 목표는 `GET /goals?archived=true`, 보관한 마일스톤·작업은 `GET /goals/{id}/roadmap?include_archived=true`로 본다.
+- 이미 지급한 도토리는 회수하지 않는다. 보관은 완료 취소가 아니기 때문이다. 복원해도 `RewardTarget` 유니크 제약으로 다시 지급되지 않는다.
+- 보관한 작업에 실행 기록·정정·실행 취소를 보내거나, 보관한 작업을 대상으로 조정안을 생성·승인·되돌리면 `409` `{"detail":"보관한 작업이에요. 먼저 복원해 주세요."}`를 반환한다.
+- 보관한 목표에 마일스톤·작업을 추가하거나 보관한 마일스톤에 작업을 연결하면 `409`다.
 
 ### 작업 · 실행 기록
 
@@ -276,7 +299,7 @@ Swagger: `{API_URL}/docs`
 - 성공 응답 예시(`201`)
 
 ```json
-{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null}
+{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null,"archived_at":null}
 ```
 
 ### GET /goals/{id}/roadmap
@@ -285,14 +308,14 @@ Swagger: `{API_URL}/docs`
 
 ```json
 {
-  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null},
+  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null,"archived_at":null},
   "milestones": [
     {
-      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo","completed_at":null,
-      "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0}]
+      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo","completed_at":null,"archived_at":null,
+      "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0,"archived_at":null}]
     },
     {
-      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","completed_at":null,"tasks":[]
+      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","completed_at":null,"archived_at":null,"tasks":[]
     }
   ],
   "unassigned_tasks":[]
@@ -304,7 +327,7 @@ Swagger: `{API_URL}/docs`
 
 ### 작업 조회·추가·수정
 
-- 작업 응답 객체는 로드맵의 작업과 같다: `{"id","goal_id","milestone_id","title","est_minutes","done_criteria","week_start","status","progress_percent"}`.
+- 작업 응답 객체는 로드맵의 작업과 같다: `{"id","goal_id","milestone_id","title","est_minutes","done_criteria","week_start","status","progress_percent","archived_at"}`.
 - `GET /tasks`는 `id` 순서의 배열을 반환한다. 다른 사용자의 작업은 포함하지 않는다. `status`가 상태 값 5개 외의 값이면 `422`다.
 - `GET /tasks/{id}`: 없거나 다른 사용자의 작업이면 `404` `{"detail":"작업을 찾을 수 없습니다."}`.
 - `POST /goals/{id}/tasks`: 성공하면 `201`과 작업 객체. 목표가 없거나 다른 사용자 소유면 `404`다. `milestone_id`가 같은 목표의 마일스톤이 아니면 `422` `{"detail":"milestone_id가 이 목표의 마일스톤이 아닙니다."}`. `done_criteria`는 필수다.
@@ -325,7 +348,7 @@ Swagger: `{API_URL}/docs`
 - 성공 응답 예시(`201`). `task`에는 갱신한 작업을 반환한다.
 
 ```json
-{"task":{"id":2,"goal_id":1,"milestone_id":10,"title":"유사 서비스 조사","est_minutes":90,"done_criteria":"비교표 작성","week_start":"2026-11-23","status":"partial","progress_percent":50},"event_id":5}
+{"task":{"id":2,"goal_id":1,"milestone_id":10,"title":"유사 서비스 조사","est_minutes":90,"done_criteria":"비교표 작성","week_start":"2026-11-23","status":"partial","progress_percent":50,"archived_at":null},"event_id":5}
 ```
 
 `GET /tasks/2/progress` 응답 예시(`200`, 초안)

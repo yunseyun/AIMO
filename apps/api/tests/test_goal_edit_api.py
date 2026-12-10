@@ -46,7 +46,7 @@ async def test_add_milestone_and_roadmap_order(api, goal):
     assert res.status_code == 201
     m = res.json()
     assert m == {"id": m["id"], "goal_id": goal["id"], "title": "발표", "month_index": 3,
-                 "completion_criteria": "자료 완성", "status": "todo", "completed_at": None}
+                 "completion_criteria": "자료 완성", "status": "todo", "completed_at": None, "archived_at": None}
     await api.post(f"/goals/{goal['id']}/milestones",
                    json={"title": "구현", "month_index": 2, "completion_criteria": "동작"}, headers=auth(USER_A))
     rm = (await api.get(f"/goals/{goal['id']}/roadmap", headers=auth(USER_A))).json()

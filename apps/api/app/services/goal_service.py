@@ -58,9 +58,9 @@ async def create_goal(db: AsyncSession, user_id: str, data: GoalCreate) -> Goal:
     return goal
 
 
-async def list_goals(db: AsyncSession, user_id: str) -> Sequence[Goal]:
+async def list_goals(db: AsyncSession, user_id: str, *, archived: bool = False) -> Sequence[Goal]:
     async with db.begin():
-        return await goal_repository.list_goals(db, user_id)
+        return await goal_repository.list_goals(db, user_id, archived=archived)
 
 
 async def get_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
@@ -71,19 +71,19 @@ async def get_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
     return goal
 
 
-async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOut:
+async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int, *, include_archived: bool = False) -> RoadmapOut:
     async with db.begin():
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
-        milestones = await goal_repository.list_milestones(db, goal.id)
-        tasks = await goal_repository.list_tasks(db, goal.id)
+        milestones = await goal_repository.list_milestones(db, goal.id, include_archived=include_archived)
+        tasks = await goal_repository.list_tasks(db, goal.id, include_archived=include_archived)
 
     by_milestone: dict[int, list[TaskOut]] = {m.id: [] for m in milestones}
     unassigned: list[TaskOut] = []
     for t in tasks:
         out = TaskOut.model_validate(t)
-        (by_milestone[t.milestone_id] if t.milestone_id is not None else unassigned).append(out)
+        by_milestone.get(t.milestone_id, unassigned).append(out)
 
     return RoadmapOut(
         goal=GoalOut.model_validate(goal),
@@ -91,6 +91,7 @@ async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOu
             MilestoneWithTasks(
                 id=m.id, goal_id=m.goal_id, title=m.title, month_index=m.month_index,
                 completion_criteria=m.completion_criteria, status=m.status, completed_at=m.completed_at,
+                archived_at=m.archived_at,
                 tasks=by_milestone[m.id],
             )
             for m in milestones
@@ -119,6 +120,8 @@ async def add_milestone(db: AsyncSession, user_id: str, goal_id: int, data: Mile
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
+        if goal.archived_at is not None:
+            raise ConflictError("보관한 목표예요. 먼저 복원해 주세요.")
         milestone = Milestone(goal_id=goal.id, title=data.title, month_index=data.month_index,
                               completion_criteria=data.completion_criteria)
         await goal_repository.add_all(db, [milestone])

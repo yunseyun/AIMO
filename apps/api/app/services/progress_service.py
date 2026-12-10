@@ -15,6 +15,7 @@ from app.services.task_service import TASK_NOT_FOUND
 from app.utils.time import today_kst
 
 EVENT_NOT_FOUND = "실행 기록을 찾을 수 없습니다."
+TASK_ARCHIVED = "보관한 작업이에요. 먼저 복원해 주세요."
 NOT_LATEST = "이후 기록이 있거나 이미 바뀐 기록이라 정정·취소할 수 없어요. 최신 기록을 확인해 주세요."
 
 
@@ -39,10 +40,12 @@ def _restore(task: Task, event: ProgressEvent) -> None:
     task.status, task.progress_percent, task.week_start = event.prev_status, event.prev_percent, event.prev_week_start
 
 
-async def _owned_task(db: AsyncSession, user_id: str, task_id: int) -> Task:
+async def _owned_task(db: AsyncSession, user_id: str, task_id: int, *, writable: bool = True) -> Task:
     task = await task_repository.get_task(db, user_id, task_id)
     if task is None:
         raise NotFoundError(TASK_NOT_FOUND)
+    if writable and task.archived_at is not None:
+        raise ConflictError(TASK_ARCHIVED)
     return task
 
 
@@ -119,5 +122,5 @@ async def undo(db: AsyncSession, user_id: str, task_id: int, event_id: int) -> P
 
 async def list_events(db: AsyncSession, user_id: str, task_id: int) -> Sequence[ProgressEvent]:
     async with db.begin():
-        task = await _owned_task(db, user_id, task_id)
+        task = await _owned_task(db, user_id, task_id, writable=False)
         return await progress_repository.list_events(db, task.id)

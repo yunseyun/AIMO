@@ -59,6 +59,7 @@ async def test_create_goal_201_matches_spec(api, semester_a):
         "deadline": None,
         "status": "active",
         "completed_at": None,
+        "archived_at": None,
     }
 
 
@@ -83,7 +84,7 @@ async def test_roadmap_structure(api, semester_a):
     assert t == {
         "id": t["id"], "goal_id": goal_id, "milestone_id": m1["id"], "title": "주제 후보 3개 정리",
         "est_minutes": 60, "done_criteria": "후보 3개와 장단점 메모 작성", "week_start": "2026-11-23",
-        "status": "todo", "progress_percent": 0,
+        "status": "todo", "progress_percent": 0, "archived_at": None,
     }
     # 마일스톤에 연결됐지만 주 미배정 → 해당 마일스톤 tasks에
     assert [(t["title"], t["week_start"]) for t in m2["tasks"]] == [("데모 시나리오 초안", None)]

@@ -44,6 +44,8 @@
 | Milestone | `id`, `goal_id`, `title`, `month_index`, `status`, `completed_at` | 한 목표의 월별 중간 결과물을 저장한다. `status`는 `todo`·`done`, `completed_at`은 사용자가 달성을 확인한 시각이다. 설계안으로 `completion_criteria`를 추가하여 해당 결과물의 달성 기준을 기록한다. |
 | Task | `id`, `goal_id`, `milestone_id`, `title`, `est_minutes`, `reward_minutes`, `done_criteria`, `week_start`, `status`, `progress_percent` | 가까운 1~2주에 실행할 세부 작업을 저장한다. `milestone_id = null`이면 마일스톤 미연결, `week_start = null`이면 주 미배정이다. `reward_minutes`는 처음 계획에 들어갈 때의 예상 분으로 고정한 보상 분이다. |
 
+- 보관: Goal·Milestone·Task는 `archived_at`(보관 시각, 미보관은 `null`)과 `archive_group_id`(함께 보관한 묶음)를 가진다. 상위 보관 시 하위도 같은 묶음으로 보관하고, 복원은 같은 묶음만 되살린다. 보관한 항목은 목록·로드맵·부하 계산에서 제외한다.
+
 ### 3.1 목표를 학기에 연결하는 방법
 
 - 설계안: 새 목표를 확정할 때 서비스 백엔드가 사용자의 현재 학기를 확인해 `Goal.semester_id`를 저장한다. 기존 `POST /goals` 요청 형식은 유지한다.

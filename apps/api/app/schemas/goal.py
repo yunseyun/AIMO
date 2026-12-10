@@ -51,6 +51,7 @@ class GoalOut(BaseModel):
     deadline: date | None
     status: str
     completed_at: UtcDatetime | None
+    archived_at: UtcDatetime | None
 
 
 class MilestoneWithTasks(BaseModel):
@@ -63,6 +64,7 @@ class MilestoneWithTasks(BaseModel):
     completion_criteria: str | None
     status: str
     completed_at: UtcDatetime | None
+    archived_at: UtcDatetime | None
     tasks: list[TaskOut]
 
 
@@ -120,3 +122,4 @@ class MilestoneOut(BaseModel):
     completion_criteria: str | None
     status: str
     completed_at: UtcDatetime | None
+    archived_at: UtcDatetime | None

@@ -25,7 +25,7 @@ async def list_tasks(
     unassigned: bool,
     status: str | None,
 ) -> Sequence[Task]:
-    stmt = _owned().where(Goal.user_id == user_id)
+    stmt = _owned().where(Goal.user_id == user_id, Task.archived_at.is_(None))
     stmt = stmt.where(Task.week_start.is_(None)) if unassigned else stmt.where(Task.week_start == week_start)
     if status is not None:
         stmt = stmt.where(Task.status == status)
@@ -45,8 +45,9 @@ async def add(db: AsyncSession, task: Task) -> Task:
 
 
 async def list_week_load_tasks(db: AsyncSession, user_id: str, week_start: date) -> Sequence[Task]:
-    """부하 계산 대상: 그 주에 배정된 todo·partial 작업."""
+    """부하 계산 대상: 그 주에 배정된 todo·partial 작업 (보관한 작업 제외)."""
     stmt = _owned().where(
-        Goal.user_id == user_id, Task.week_start == week_start, Task.status.in_(("todo", "partial"))
+        Goal.user_id == user_id, Task.week_start == week_start, Task.status.in_(("todo", "partial")),
+        Task.archived_at.is_(None),
     )
     return (await db.execute(stmt.order_by(Task.id))).scalars().all()

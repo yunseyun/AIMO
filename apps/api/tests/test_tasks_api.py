@@ -126,7 +126,7 @@ async def test_add_task_201(api, goal_a, session_factory):
     t = res.json()
     assert t == {"id": t["id"], "goal_id": goal_a["goal"]["id"], "milestone_id": m1["id"], "title": "기능 후보 정리",
                  "est_minutes": 45, "done_criteria": "핵심 기능 3개 작성", "week_start": THIS_MON,
-                 "status": "todo", "progress_percent": 0}
+                 "status": "todo", "progress_percent": 0, "archived_at": None}
     assert await _plan_version(session_factory) == before + 1
     titles = [x["title"] for x in (await api.get("/tasks", headers=auth(USER_A))).json()]
     assert titles == ["이번 주 기획", "기능 후보 정리"]
