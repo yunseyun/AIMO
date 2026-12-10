@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/*
+ * AIMO 디자인 토큰 (AIMO_frontend_guide.md §1)
+ * 기본 색 팔레트를 비우고 가이드 색만 쓴다. 의미 색(ok, pink)은 상태 표시에만,
+ * 액션 색(violet)과 섞지 않는다. 라이트 테마 하나만 지원한다.
+ */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-white: #ffffff;
+
+  --color-milk: #fdf8f8;
+  --color-cream: #fcefe3;
+  --color-lav-soft: #ede5fb;
+  --color-lav: #d0baf4;
+  --color-violet: #7c5ce0;
+  --color-violet-deep: #6546cf;
+  --color-ink: #2b2a4a;
+  --color-muted: #6f6b8c;
+  --color-faint: #9c98b5;
+  --color-acorn: #e0a872;
+  --color-acorn-deep: #9a6634;
+  --color-blush: #f7b5bd;
+  --color-card: #ffffff;
+  --color-line: rgb(43 42 74 / 0.1);
+  --color-line-strong: rgb(43 42 74 / 0.18);
+  --color-ok-bg: #e4f3e7;
+  --color-ok-ink: #2e6a3c;
+  --color-pink-bg: #fde6e9;
+  --color-pink-ink: #8e3b4a;
+  --color-pending-bg: #f1eef7;
+
+  --font-sans: var(--font-noto-sans-kr), "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+
+  --ease-aimo: cubic-bezier(0.22, 0.8, 0.24, 1);
+
+  /* 데스크톱/모바일 경계 860px (§2.2). `desk:` 접두사로 쓴다 */
+  --breakpoint-desk: 53.75rem;
+}
+
+:root {
+  color-scheme: light;
+  --rail-width: 310px;
+  --chat-narrow-width: 360px;
+  --stage-gap: 16px;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--color-milk);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-violet);
+  outline-offset: 2px;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 패널 내용 전환: 오른쪽 24px에서 페이드 인 (§1.4) */
+@keyframes panel-content-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-panel-content {
+  animation: panel-content-in 0.42s var(--ease-aimo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
