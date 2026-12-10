@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -88,7 +89,8 @@ async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOu
         milestones=[
             MilestoneWithTasks(
                 id=m.id, goal_id=m.goal_id, title=m.title, month_index=m.month_index,
-                completion_criteria=m.completion_criteria, status=m.status, tasks=by_milestone[m.id],
+                completion_criteria=m.completion_criteria, status=m.status, completed_at=m.completed_at,
+                tasks=by_milestone[m.id],
             )
             for m in milestones
         ],
@@ -131,3 +133,29 @@ async def update_milestone(db: AsyncSession, user_id: str, milestone_id: int, da
             setattr(milestone, field, value)
         await db.flush()
         return milestone
+
+
+async def complete_milestone(db: AsyncSession, user_id: str, milestone_id: int) -> Milestone:
+    """사용자가 월별 결과물 완성을 확인한다 (S-03 6번). 이미 달성했으면 기록을 바꾸지 않고 그대로 반환한다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        milestone = await goal_repository.get_milestone(db, user_id, milestone_id)
+        if milestone is None:
+            raise NotFoundError(MILESTONE_NOT_FOUND)
+        if milestone.status != "done":
+            milestone.status, milestone.completed_at = "done", datetime.now(UTC)
+            await db.flush()
+        return milestone
+
+
+async def complete_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
+    """사용자가 학기 최종 결과물 완성을 확인한다 (S-03 6번). 이미 달성했으면 기록을 바꾸지 않고 그대로 반환한다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+        if goal is None:
+            raise NotFoundError(GOAL_NOT_FOUND)
+        if goal.status != "done":
+            goal.status, goal.completed_at = "done", datetime.now(UTC)
+            await db.flush()
+        return goal

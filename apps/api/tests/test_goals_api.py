@@ -58,6 +58,7 @@ async def test_create_goal_201_matches_spec(api, semester_a):
         "completion_criteria": GOAL["completion_criteria"],
         "deadline": None,
         "status": "active",
+        "completed_at": None,
     }
 
 

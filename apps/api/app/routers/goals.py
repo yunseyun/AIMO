@@ -46,3 +46,8 @@ async def update_goal(goal_id: int, data: GoalUpdate, user_id: CurrentUserId, db
 @router.post("/{goal_id}/milestones", response_model=MilestoneOut, status_code=status.HTTP_201_CREATED)
 async def add_milestone(goal_id: int, data: MilestoneCreate, user_id: CurrentUserId, db: Db):
     return await goal_service.add_milestone(db, user_id, goal_id, data)
+
+
+@router.post("/{goal_id}/complete", response_model=GoalOut)
+async def complete_goal(goal_id: int, user_id: CurrentUserId, db: Db):
+    return await goal_service.complete_goal(db, user_id, goal_id)

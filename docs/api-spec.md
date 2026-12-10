@@ -59,9 +59,12 @@ Swagger: `{API_URL}/docs`
 | POST | `/goals/{id}/complete` | 사용자가 학기 최종 결과물 완성을 확인하면 달성을 기록한다. | F, B2 | 초안 |
 
 - 개별 마일스톤·작업 생성은 `201`, 수정·달성 확인은 `200`과 해당 리소스를 반환한다.
-- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
+- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status","completed_at"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
 - 없거나 다른 사용자의 목표·마일스톤이면 `404` (`{"detail":"목표를 찾을 수 없습니다."}` / `{"detail":"마일스톤을 찾을 수 없습니다."}`).
 - 달성 확인 요청의 본문은 `{}`다. 이미 달성한 항목을 다시 확인해도 달성 기록과 보상은 중복 생성하지 않는다.
+- 달성 확인은 상태를 `done`으로 바꾸고 달성 시각 `completed_at`(UTC)을 기록한다. 응답은 해당 목표·마일스톤 객체다. 이미 달성한 항목을 다시 확인하면 처음 기록한 `completed_at` 그대로 `200`을 반환한다.
+- 목표·마일스톤 응답 객체에는 `completed_at`이 들어간다. 달성 전이면 `null`이다. 목표 `status`는 `active`·`done`, 마일스톤 `status`는 `todo`·`done`이다.
+- 마일스톤을 달성해도 목표 상태는 바뀌지 않는다. 목표 달성은 사용자가 따로 확인한다.
 - 하위 작업을 모두 완료하면 상위 결과물의 완성 여부를 사용자에게 확인한다. 예를 들어 자료 조사 작업이 모두 끝나도 발표 자료 자체가 완성됐는지는 별도로 확인한다.
 - 목표·마일스톤·작업의 삭제·복원은 하위 항목 보관 범위를 함께 결정해야 한다. 이 표의 개별 편집 경로는 생성·조회·수정·달성 확인까지를 정의한다.
 
@@ -238,7 +241,7 @@ Swagger: `{API_URL}/docs`
 - 성공 응답 예시(`201`)
 
 ```json
-{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"}
+{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null}
 ```
 
 ### GET /goals/{id}/roadmap
@@ -247,14 +250,14 @@ Swagger: `{API_URL}/docs`
 
 ```json
 {
-  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"},
+  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null},
   "milestones": [
     {
-      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo",
+      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo","completed_at":null,
       "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0}]
     },
     {
-      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","tasks":[]
+      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","completed_at":null,"tasks":[]
     }
   ],
   "unassigned_tasks":[]

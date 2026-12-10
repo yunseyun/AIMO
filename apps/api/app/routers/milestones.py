@@ -16,3 +16,10 @@ async def update_milestone(
     milestone_id: int, data: MilestoneUpdate, user_id: CurrentUserId, db: Annotated[AsyncSession, Depends(get_db)]
 ):
     return await goal_service.update_milestone(db, user_id, milestone_id, data)
+
+
+@router.post("/{milestone_id}/complete", response_model=MilestoneOut)
+async def complete_milestone(
+    milestone_id: int, user_id: CurrentUserId, db: Annotated[AsyncSession, Depends(get_db)]
+):
+    return await goal_service.complete_milestone(db, user_id, milestone_id)

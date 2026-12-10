@@ -2,6 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.common import UtcDatetime
 from app.schemas.task import TaskOut, check_monday
 
 Title = Field(min_length=1, max_length=200)
@@ -49,6 +50,7 @@ class GoalOut(BaseModel):
     completion_criteria: str | None
     deadline: date | None
     status: str
+    completed_at: UtcDatetime | None
 
 
 class MilestoneWithTasks(BaseModel):
@@ -60,6 +62,7 @@ class MilestoneWithTasks(BaseModel):
     month_index: int
     completion_criteria: str | None
     status: str
+    completed_at: UtcDatetime | None
     tasks: list[TaskOut]
 
 
@@ -116,3 +119,4 @@ class MilestoneOut(BaseModel):
     month_index: int
     completion_criteria: str | None
     status: str
+    completed_at: UtcDatetime | None

@@ -40,8 +40,8 @@
 |---|---|---|
 | User | `id`, `name`, `plan_version` | `id`로 인증 사용자와 AIMO 데이터를 연결한다. `plan_version`은 계획 버전(정수, 0부터)으로, 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 1씩 올린다(6번). |
 | Semester | `id`, `user_id`, `name`, `start_date`, `end_date` | 한 사용자의 학기 이름과 기간을 저장한다. 종료일은 시작일보다 빠를 수 없다. |
-| Goal | `id`, `user_id`, `semester_id`, `title`, `description`, `completion_criteria`, `deadline`, `status` | 학기 목표와 최종 달성 기준을 저장한다. `deadline = null`은 목표 마감 미정이다. 학기 종료일을 자동으로 마감일에 넣지 않는다. |
-| Milestone | `id`, `goal_id`, `title`, `month_index`, `status` | 한 목표의 월별 중간 결과물을 저장한다. 설계안으로 `completion_criteria`를 추가하여 해당 결과물의 달성 기준을 기록한다. |
+| Goal | `id`, `user_id`, `semester_id`, `title`, `description`, `completion_criteria`, `deadline`, `status`, `completed_at` | 학기 목표와 최종 달성 기준을 저장한다. `status`는 `active`·`done`, `completed_at`은 사용자가 달성을 확인한 시각이다. `deadline = null`은 목표 마감 미정이다. 학기 종료일을 자동으로 마감일에 넣지 않는다. |
+| Milestone | `id`, `goal_id`, `title`, `month_index`, `status`, `completed_at` | 한 목표의 월별 중간 결과물을 저장한다. `status`는 `todo`·`done`, `completed_at`은 사용자가 달성을 확인한 시각이다. 설계안으로 `completion_criteria`를 추가하여 해당 결과물의 달성 기준을 기록한다. |
 | Task | `id`, `goal_id`, `milestone_id`, `title`, `est_minutes`, `done_criteria`, `week_start`, `status`, `progress_percent` | 가까운 1~2주에 실행할 세부 작업을 저장한다. `milestone_id = null`이면 마일스톤 미연결, `week_start = null`이면 주 미배정이다. |
 
 ### 3.1 목표를 학기에 연결하는 방법

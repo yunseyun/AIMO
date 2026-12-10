@@ -1,6 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import Date, ForeignKey, Integer, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, TimestampMixin
@@ -19,6 +19,8 @@ class Goal(TimestampMixin, Base):
     deadline: Mapped[date | None] = mapped_column(Date)
     # 값 목록은 미확정 ("active"만 api-spec 예시로 확정) → DB 제약 없이 문자열로 둔다
     status: Mapped[str] = mapped_column(String(20), default="active", server_default="active", nullable=False)
+    # 사용자가 결과물 완성을 확인한 시각 (status = "done"). 미달성이면 NULL
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped["User"] = relationship(back_populates="goals")  # noqa: F821
     semester: Mapped["Semester"] = relationship(back_populates="goals")  # noqa: F821
