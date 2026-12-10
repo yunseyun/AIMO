@@ -96,8 +96,10 @@ AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 
 ## 배포
 
 - web: Vercel / api: Render / DB·인증: Supabase (프론트·백엔드·DB 분리 배포)
-- Render 기준: Root `apps/api`, Build `pip install -r requirements.txt`, Start `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, Health Check `/health`
-- 배포 전 체크: 마이그레이션 적용(`alembic upgrade head`), 환경변수, CORS 제한, `/dev/*` 비활성
+- Render 기준: 저장소 루트의 `render.yaml`(Blueprint)을 쓴다. Root `apps/api`, Build `pip install -r requirements.txt`, Start `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`(시작할 때마다 마이그레이션 적용), Health Check `/health`, Python 3.13
+- `render.yaml`은 `ENABLE_DEV_ROUTES=false`, `PLANNING_BUFFER_PERCENT=20`을 고정하고, 시크릿·환경별 값(`DATABASE_URL`, `CORS_ORIGINS`, `SUPABASE_*`, `OPENAI_*`, `AI_MODE`)은 `sync: false`로 두어 Render 대시보드에서 입력한다.
+- `DATABASE_URL`은 Supabase 대시보드의 연결 주소를 그대로 넣는다(`postgresql://…`). 서버가 드라이버(`postgresql+psycopg`)를 붙인다. Render는 IPv4 전용이므로 Session pooler(5432) 주소를 쓴다(S-03 12번).
+- 배포 전 체크: 환경변수, `CORS_ORIGINS`를 Vercel 도메인으로 제한, `/dev/*` 비활성(`ENABLE_DEV_ROUTES=false`). 다른 사용자 데이터 격리는 `tests/test_isolation.py`가 ID가 들어가는 모든 경로를 검사한다.
 
 ## 운영 요건
 

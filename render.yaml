@@ -1,0 +1,34 @@
+# Render Blueprint (API 서버). 웹(Vercel)·DB/인증(Supabase)은 각 서비스에서 따로 설정한다.
+# 시크릿(sync: false)은 Render 대시보드에서 입력한다. 이 파일에 값을 적지 않는다.
+services:
+  - type: web
+    name: aimo-api
+    runtime: python
+    rootDir: apps/api
+    buildCommand: pip install -r requirements.txt
+    # 시작 전에 마이그레이션을 적용한다 (스키마 변경은 Alembic으로만)
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
+      - key: ENABLE_DEV_ROUTES
+        value: "false"
+      - key: PLANNING_BUFFER_PERCENT
+        value: "20"
+      - key: DATABASE_URL  # Supabase PostgreSQL. IPv4 전용이면 Session pooler(5432) 주소
+        sync: false
+      - key: CORS_ORIGINS  # Vercel 웹 도메인 (쉼표 구분)
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_BASE_URL
+        sync: false
+      - key: OPENAI_MODEL
+        sync: false
+      - key: AI_MODE  # mock 또는 real (B2가 정함)
+        sync: false
