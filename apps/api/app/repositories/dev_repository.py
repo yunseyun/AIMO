@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     AvailabilityChange, AvailabilityPattern, ChangeLog, ChangeProposal, Conversation, Goal, Memory, Message, Milestone,
-    ProgressEvent, RewardTarget, RewardTransaction, Semester, Task, User, WeeklyAvailability,
+    ProgressEvent, RewardTarget, RewardTransaction, Semester, Task, User, WeeklyAvailability, WeeklyReview,
 )
 
 
@@ -18,6 +18,7 @@ async def reset_user_data(db: AsyncSession, user_id: str) -> None:
     reward_target_ids = select(RewardTarget.id).where(RewardTarget.user_id == user_id)
     await db.execute(delete(RewardTransaction).where(RewardTransaction.reward_target_id.in_(reward_target_ids)))
     await db.execute(delete(RewardTarget).where(RewardTarget.user_id == user_id))
+    await db.execute(delete(WeeklyReview).where(WeeklyReview.user_id == user_id))
     await db.execute(delete(Message).where(Message.conversation_id.in_(conversation_ids)))
     await db.execute(delete(Conversation).where(Conversation.user_id == user_id))
     await db.execute(delete(ChangeLog).where(ChangeLog.proposal_id.in_(proposal_ids)))

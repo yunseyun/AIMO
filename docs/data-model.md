@@ -122,7 +122,7 @@
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
 | Memory | `id`, `user_id`, `kind`, `content`, `source`, `evidence`, `sample_size`, `status`, `last_confirmed_at`, `scope` | 사용자별 선호와 패턴을 저장한다. 출처, 확인 여부, 추천에 사용 중인지를 구분한다. |
-| WeeklyReview | `id`, `user_id`, `period`, `metrics`, `narrative`, `references` | 회고 대상 기간, 서버가 계산한 수치, AI가 작성한 설명, 근거 기록을 연결한다. 주간 회고의 기간은 주간 계획과 같은 기준을 사용한다. |
+| WeeklyReview | `id`, `user_id`, `week_start`, `metrics`, `narrative`, `references`, `created_at` | 회고 대상 기간, 서버가 계산한 수치, AI가 작성한 설명, 근거 기록을 연결한다. 주간 회고의 기간은 주간 계획과 같은 기준을 사용한다. `(user_id, week_start)` 유니크이며, 응답의 `period`는 `week_start`에서 계산한다. |
 | RewardTarget | `id`, `user_id`, `reward_type`, `target_id` | 보상 대상. `UNIQUE(reward_type, target_id)`. `reward_type`은 `task` / `milestone` / `goal` / `weekly_review`이며, 주간 회고는 회고 ID를 대상으로 한다. |
 | RewardTransaction | `id`, `reward_target_id`, `cause`, `minutes_delta`, `acorn_delta`, `created_at` | 지급·회수 거래. `cause`는 원인 이벤트(`progress_event:5`) 또는 1회 지급(`achieved`)이다. `(reward_target_id, cause)` 유니크로 같은 이벤트를 한 번만 처리한다. 최초 지급·정정 회수·재완료를 모두 보존한다. |
 

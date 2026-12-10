@@ -181,7 +181,13 @@ Swagger: `{API_URL}/docs`
 - `GET /reviews/weekly?week=2026-11-23`의 `week`는 조회할 주의 월요일이다. 이미 생성한 회고를 반환하며, 해당 주의 회고가 아직 없으면 `404`다.
 - `POST /reviews/weekly` 요청은 `{"week_start":"2026-11-23"}`다. 처음 생성하면 `201`, 같은 주에 다시 요청하면 기존 회고를 `200`으로 반환한다.
 - B1이 기록을 집계해 `metrics`를 만들고 B2는 그 근거로 `narrative`를 작성한다. `references`에는 판단에 사용한 기록을 넣는다.
-- 기록이 없는 주에 회고 생성을 요청하면 집계는 0, `references`는 `[]`이고, 설명에는 판단할 기록이 부족하다고 표시한다.
+- 기록이 없는 주에 회고 생성을 요청하면 집계는 0, `references`는 `[]`이고, `narrative`는 `"이번 주에는 판단할 실행 기록이 부족해요."`다.
+- `week_start`(POST)·`week`(GET)를 생략하면 이번 주 월요일이다. 월요일이 아니면 `422`다.
+- **집계 기준:** 실행일(`performed_on`)이 그 주(월~일)인 실행 기록을 작업별로 모아, 가장 최근 기록(정정·실행 취소 반영)의 상태로 센다. 정정은 원래 실행일을 유지하므로 원래 주에 반영된다. 실행 취소로 `todo`가 된 작업은 세지 않는다.
+- `metrics`는 `completed_task_count`·`partial_task_count`·`postponed_task_count`·`skipped_task_count`(작업 수)와 `completed_est_minutes`(완료한 작업의 예상 분 합계)다. `references`는 센 작업과 그 기준 기록 `[{"task_id","event_id"}]`이다.
+- 회고는 생성 시점의 수치로 고정한다. 생성 후 추가된 기록은 같은 주 회고에 다시 반영하지 않는다.
+- `narrative`는 생성 직후 `null`이다(기록 없는 주 제외). B2가 `review_service.set_narrative(db, user_id, review_id, NarrativeIn(narrative))`로 저장한다. 수치는 바꾸지 않는다.
+- 처음 생성할 때 회고 도토리 3개를 지급한다(사용자·주차별 1회).
 
 성공 응답 예시
 
@@ -189,11 +195,13 @@ Swagger: `{API_URL}/docs`
 {
   "id":6,
   "period":{"week_start":"2026-11-23","week_end":"2026-11-29"},
-  "metrics":{"completed_task_count":1,"partial_task_count":1},
+  "metrics":{"completed_task_count":1,"partial_task_count":1,"postponed_task_count":0,"skipped_task_count":0,"completed_est_minutes":60},
   "narrative":"주제 후보 정리를 마쳤고, 유사 서비스 조사는 절반까지 진행했어요.",
-  "references":[{"task_id":1},{"task_id":2,"event_id":5}]
+  "references":[{"task_id":1,"event_id":3},{"task_id":2,"event_id":5}]
 }
 ```
+
+- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
 
 ### 보상 API 상세 계약(초안)
 
@@ -218,6 +226,7 @@ Swagger: `{API_URL}/docs`
 - 지급 시점
   - 작업: 실행 기록·정정·실행 취소로 작업이 `done`이 되거나 `done`에서 벗어날 때. 작업의 보상 분은 작업이 처음 계획에 들어갈 때의 예상 분으로 고정한다(조정안의 `set_minutes`로 바뀌지 않는다). 부분 완료는 보상하지 않는다.
   - 마일스톤 10개·목표 30개: 달성 확인(`POST /milestones/{id}/complete`, `POST /goals/{id}/complete`) 때 대상별 1회.
+  - 주간 회고 3개: 그 주 회고를 처음 생성할 때(`POST /reviews/weekly`) 사용자·주차별 1회.
 - 지급·회수는 상태 변경과 같은 트랜잭션에서 처리한다. 같은 완료 보고를 다시 보내거나 달성 확인을 다시 요청해도 추가 지급하지 않는다.
 
 ## 요청·응답 예시
