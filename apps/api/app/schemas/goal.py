@@ -67,3 +67,52 @@ class RoadmapOut(BaseModel):
     goal: GoalOut
     milestones: list[MilestoneWithTasks]
     unassigned_tasks: list[TaskOut]  # milestone_id가 null인 작업
+
+
+
+def _reject_null(names: tuple[str, ...]):
+    def check(cls, v, info):
+        if v is None and info.field_name in names:
+            raise ValueError("null로 비울 수 없는 필드입니다.")
+        return v
+
+    return field_validator(*names, mode="before")(classmethod(check))
+
+
+class GoalUpdate(BaseModel):
+    """PATCH /goals/{id}. 보낸 필드만 수정한다. 마감·우선순위는 이 경로에서 받지 않는다(다른 필드는 422)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    completion_criteria: str | None = None
+
+    _not_null = _reject_null(("title",))
+
+
+class MilestoneCreate(MilestoneIn):
+    """POST /goals/{id}/milestones"""
+
+
+class MilestoneUpdate(BaseModel):
+    """PATCH /milestones/{id}. 보낸 필드만 수정한다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(default=None, min_length=1, max_length=200)
+    month_index: int = Field(default=None, ge=1)
+    completion_criteria: str = Field(default=None)
+
+    _not_null = _reject_null(("title", "month_index", "completion_criteria"))
+
+
+class MilestoneOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    goal_id: int
+    title: str
+    month_index: int
+    completion_criteria: str | None
+    status: str

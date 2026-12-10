@@ -54,7 +54,7 @@
 | Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
 | 인증 (Supabase JWT 검증) | 완료 | #14 — `deps.get_current_user_id`, 첫 인증 시 `User` 생성. 실제 Supabase 프로젝트 토큰(ES256·JWKS)으로 검증 완료 — 정상 토큰 통과, 서명 변조·형식 오류 토큰 거부 |
 | 학기(Semester) 관리 | 부분 완료 | #17 — `POST /semesters`, `GET /semesters/current`. 학기 수정은 미구현 |
-| 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. 목표·마일스톤 수정·추가, 달성 확인은 미구현 |
+| 목표·마일스톤·작업 저장/조회, 로드맵 | 부분 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. `feat/goal-edit` — `PATCH /goals/{id}`, `POST /goals/{id}/milestones`, `PATCH /milestones/{id}`. 달성 확인·보관/복원은 미구현 |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. 도토리 연동은 보상 구현 시 |
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
 | 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. 승인 후 되돌리기(PR #21 초안)는 미구현 |

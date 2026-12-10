@@ -32,3 +32,13 @@ async def list_tasks(db: AsyncSession, goal_id: int) -> Sequence[Task]:
 async def add_all(db: AsyncSession, objs: Sequence[object]) -> None:
     db.add_all(objs)
     await db.flush()
+
+
+async def get_milestone(db: AsyncSession, user_id: str, milestone_id: int) -> Milestone | None:
+    """소유자(목표의 user_id)가 일치하는 마일스톤만 반환한다."""
+    stmt = (
+        select(Milestone)
+        .join(Goal, Milestone.goal_id == Goal.id)
+        .where(Milestone.id == milestone_id, Goal.user_id == user_id)
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
