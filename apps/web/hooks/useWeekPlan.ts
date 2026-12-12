@@ -52,7 +52,10 @@ export function useWeekPlan() {
   }
 
   // 이번 주에 건너뛴 작업 + 주 배정이 풀린 미룬 작업
-  const offTasks = [...tasks.filter(isOff), ...(unassigned.data ?? []).filter((t) => t.status === "postponed")];
+  // 방금 미룬 작업은 두 목록이 다시 불러와지기 전까지 양쪽에 잠깐 같이 있을 수 있어 ID로 한 번만 모은다.
+  const offTasks = [...tasks.filter(isOff), ...(unassigned.data ?? []).filter((t) => t.status === "postponed")].filter(
+    (t, i, list) => list.findIndex((o) => o.id === t.id) === i,
+  );
 
   return {
     groups,

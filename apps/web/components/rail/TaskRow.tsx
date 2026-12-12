@@ -98,9 +98,9 @@ function RowNotice({
   }
   return (
     <p role="status" className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] text-violet-deep">
-      {notice.kind === "done" ? (
+      {notice.kind === "done" || notice.kind === "postponed" ? (
         <>
-          완료로 기록했어요 ·
+          {notice.kind === "done" ? "완료로 기록했어요" : "다음으로 미뤘어요"} ·
           <button
             type="button"
             onClick={() => onUndo(task, notice.eventId)}

@@ -10,6 +10,8 @@ interface MessageListProps {
   messages: ChatMessage[];
   isWaiting: boolean;
   onRetry: (localId: string) => void;
+  /** 카드 버튼에서 채팅으로 이어서 말하기 */
+  onAsk: (text: string) => void;
 }
 
 /** 맨 아래에서 이 거리(px) 안이면 "아래를 보고 있다"고 본다. */
@@ -20,7 +22,7 @@ const STICK_THRESHOLD = 80;
  * 스크롤: 사용자가 맨 아래를 보고 있을 때만 새 메시지·크기 변화를 따라 내려간다.
  * 위로 올려 지난 대화를 읽는 중이면 끌어내리지 않는다. 내가 보낸 메시지는 항상 보이게 한다.
  */
-export function MessageList({ messages, isWaiting, onRetry }: MessageListProps) {
+export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -97,7 +99,7 @@ export function MessageList({ messages, isWaiting, onRetry }: MessageListProps) 
         return (
           <AssistantRow key={m.id} showMark={prevRole !== "assistant"}>
             {m.content ? <AssistantBubble>{m.content}</AssistantBubble> : null}
-            <UiBlocks blocks={m.uiBlocks} />
+            <UiBlocks blocks={m.uiBlocks} onAsk={onAsk} chatBusy={isWaiting} />
           </AssistantRow>
         );
       })}

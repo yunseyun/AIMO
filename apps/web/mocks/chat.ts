@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/client";
+import { formatMinutes } from "@/lib/format";
 import { withObjectParticle } from "@/lib/navigation";
 import { mockDb } from "@/mocks/db";
 import { recordProgress } from "@/mocks/tasks";
@@ -45,6 +46,32 @@ function matchWeekTask(text: string): Task | null {
 
 function pickReply(message: string): MockReply {
   const text = message.replace(/\s+/g, " ").trim();
+
+  if (/시간 (바꾸|변경)/.test(text)) {
+    // 예상 시간은 조정안(set_minutes) 승인으로만 바뀐다. 바로 바꿨다고 말하지 않는다 (가이드 §4.4).
+    const task = matchWeekTask(text);
+    return {
+      content: task
+        ? `${task.title}의 지금 예상 시간은 ${formatMinutes(task.est_minutes)}이에요. 얼마로 바꿀까요? 알려 주면 조정안으로 보여드리고, 승인하면 그때 반영할게요.`
+        : "어떤 작업의 시간을 바꿀까요? 작업 이름과 원하는 시간을 알려 주세요.",
+      ui_blocks: [],
+      mascot: { state: task ? "thinking" : "confused" },
+    };
+  }
+  if (/다음 (할 일|작업)|뭐 (하지|할까)/.test(text)) {
+    const next = weekTasks().find((t) => t.status === "todo" || t.status === "partial");
+    return next
+      ? {
+          content: `다음은 ${withObjectParticle(next.title)} 해 보면 좋겠어요.`,
+          ui_blocks: [{ type: "task_card", ref: { task_id: next.id } }],
+          mascot: { state: "together" },
+        }
+      : {
+          content: "이번 주 작업은 모두 정리됐어요. 새로 할 일이 생기면 알려 주세요.",
+          ui_blocks: [],
+          mascot: { state: "rest" },
+        };
+  }
 
   if (/시간.*(줄|밖에|만)|4시간|계획 조정/.test(text)) {
     // api-spec.md "POST /chat 응답 계약" 예시

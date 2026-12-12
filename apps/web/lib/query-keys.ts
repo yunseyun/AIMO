@@ -9,6 +9,7 @@ export const queryKeys = {
     all: ["tasks"] as const,
     week: (week: string = "current") => ["tasks", "week", week] as const,
     unassigned: ["tasks", "unassigned"] as const,
+    detail: (id: number) => ["tasks", "detail", id] as const,
   },
   load: {
     all: ["load"] as const,

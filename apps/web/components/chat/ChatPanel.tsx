@@ -60,7 +60,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
           <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
         </div>
       ) : (
-        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} />
+        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} onAsk={send} />
       )}
 
       <div className="border-t border-line px-3 pb-3 pt-2">
