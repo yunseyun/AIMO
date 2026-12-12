@@ -17,3 +17,24 @@ export function thisWeekStart(now: number = Date.now()): string {
   d.setUTCDate(d.getUTCDate() - daysSinceMonday);
   return d.toISOString().slice(0, 10);
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 날짜(YYYY-MM-DD)에 일수를 더한다 */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** 그 날짜가 속한 주의 월요일 YYYY-MM-DD */
+export function mondayOf(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  return addDays(date, -((d.getUTCDay() + 6) % 7));
+}
+
+/**
+ * 학기 몇 주 차인지. 학기 시작일이 속한 주(월~일)를 1주 차로 센다 (week_start와 같은 주 기준).
+ * 아직 시작 전이면 0 이하를 돌려준다.
+ */
+export function semesterWeek(startDate: string, weekStart: string): number {
+  return Math.round((Date.parse(weekStart) - Date.parse(mondayOf(startDate))) / (7 * DAY_MS)) + 1;
+}

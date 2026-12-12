@@ -123,6 +123,17 @@ h3 {
   animation: typing-blink 1s infinite;
 }
 
+/* 도토리가 늘면 헤더 배지가 한 번 튄다 (프로토타입 .acorn-badge.pop) */
+@keyframes acorn-pop {
+  40% {
+    transform: scale(1.15);
+  }
+}
+
+@utility animate-acorn-pop {
+  animation: acorn-pop 0.5s var(--ease-aimo);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

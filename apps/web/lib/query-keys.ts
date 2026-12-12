@@ -4,6 +4,7 @@
  * week가 "current"면 week_start를 생략해 서버가 이번 주를 정하게 한다.
  */
 export const queryKeys = {
+  semester: ["semester", "current"] as const,
   goals: ["goals"] as const,
   tasks: {
     all: ["tasks"] as const,

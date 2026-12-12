@@ -1,5 +1,5 @@
-import { thisWeekStart } from "@/lib/week";
-import type { Goal, RewardTransaction, Task } from "@/types/api";
+import { addDays, thisWeekStart } from "@/lib/week";
+import type { Goal, RewardTransaction, Semester, Task } from "@/types/api";
 
 /*
  * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
@@ -25,6 +25,8 @@ export interface MockProgressEvent {
 
 interface MockDb {
   weekStart: string;
+  /** 현재 학기. null이면 GET /semesters/current가 404 */
+  semester: Semester | null;
   goals: Goal[];
   tasks: Task[];
   /** 주별 가용 시간. 없으면 GET /load가 "검증 불가"(null)를 돌려준다. */
@@ -77,6 +79,8 @@ function seed(): MockDb {
   ];
   const db: MockDb = {
     weekStart: week,
+    // 접속한 주가 15주 차인 16주짜리 학기 (목표의 semester_id 2와 같은 학기)
+    semester: { id: 2, name: "2026년 2학기", start_date: addDays(week, -14 * 7), end_date: addDays(week, 2 * 7 - 1) },
     goals,
     tasks,
     availability: { [week]: { minutes: 480, source: "user", confirmed: true } },
@@ -110,6 +114,8 @@ export const MOCK_SCENARIOS = {
   progress: "작업 1 완료, 작업 3 30% 진행",
   empty: "이번 주 작업 없음",
   fail: "작업마다 첫 체크는 네트워크 오류로 실패",
+  nosemester: "설정된 학기 없음 → 헤더에 학기 표시 안 함",
+  upcoming: "다음 학기만 있음(개강 전)",
 } as const;
 type Scenario = keyof typeof MOCK_SCENARIOS;
 
@@ -144,6 +150,12 @@ function applyScenario(db: MockDb, scenario: Scenario | null) {
       break;
     case "fail":
       db.failOnce = new Set(db.tasks.map((t) => t.id));
+      break;
+    case "nosemester":
+      db.semester = null;
+      break;
+    case "upcoming":
+      db.semester = { id: 3, name: "2027년 1학기", start_date: addDays(week, 16), end_date: addDays(week, 16 + 15 * 7) };
       break;
   }
 }

@@ -56,6 +56,16 @@ export interface ChatResponse {
   mascot?: Mascot | null;
 }
 
+/* ───────── 학기 ───────── */
+
+/** GET /semesters/current (apps/api SemesterOut). 현재 학기가 없으면 404 */
+export interface Semester {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+}
+
 /* ───────── 목표 · 작업 · 실행 기록 ───────── */
 
 export type GoalStatus = "active" | "done" | (string & {});
