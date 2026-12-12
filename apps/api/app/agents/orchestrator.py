@@ -30,6 +30,18 @@ from app.agents.tools import (
     ToolExecutor,
 )
 
+from .planner import PlannerService
+
+from .planner_adjustment import PlannerAdjustmentResult
+
+from .planner_schemas import PlannerClarificationResponse
+
+from .planner_state import (
+    PlannerTurnInput,
+    PendingPlannerPlan,
+    build_planner_request,
+    render_planner_result,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +62,7 @@ class AgentOrchestrator:
         *,
         goal_service: GoalSettingService | None = None,
         goal_router: GoalRouter | None = None,
+        planner_service: PlannerService | None = None,
     ):
 
         self.llm = llm
@@ -59,6 +72,7 @@ class AgentOrchestrator:
         self.executor = ToolExecutor(registry)
         self.goal_service = goal_service
         self.goal_router = goal_router
+        self.planner_service  = planner_service
 
     # ==============================================
     # 2. 공통 오류 응답
@@ -351,6 +365,173 @@ class AgentOrchestrator:
         return final_response
 
 
+    def _run_planner_turn(
+        self,
+        *,
+        user_id: str,
+        context: GoalConversationContext,
+        reference_date: date,
+        planning_input: PlannerTurnInput | None,
+    ) -> tuple[
+        MessageResponse | ErrorResponse,
+        GoalConversationContext,
+    ]:
+        """Coach가 수집한 목표를 Planner로 전달한다."""
+
+        if self.planner_service is None:
+
+            return (
+                self._error(
+                    AgentErrorCode.TOOL_NOT_AVAILABLE
+                ),
+                context,
+            )
+
+        # 목표 생성에 필요한 정보가 준비되었는지 확인한다.
+        if (
+            not context.state.candidates
+
+            or context.previous_question is not None
+
+            or any(
+                candidate.required_missing_fields()
+
+                for candidate in context.state.candidates
+            )
+        ):
+
+            return (
+                MessageResponse(
+                    content=(
+                        "로드맵을 만들기 전에 목표와 "
+                        "완료 기준, 기한 등 필요한 정보를 "
+                        "먼저 확인해 주세요."
+                    )
+                ),
+                context,
+            )
+
+        # 학기 및 가용 시간 정보를 임의로 만들지 않는다.
+        if planning_input is None:
+
+            return (
+                MessageResponse(
+                    content=(
+                        "계획을 생성하려면 학기 기간과 "
+                        "주차별 가용 시간 맥락이 필요해요. "
+                        "아직 해당 정보가 연결되지 않았어요."
+                    )
+                ),
+                context,
+            )
+
+        try:
+
+            request = build_planner_request(
+                context.state,
+                planning_input,
+                reference_date=reference_date,
+            )
+
+        except (TypeError, ValueError):
+
+            return (
+                self._error(
+                    AgentErrorCode.INVALID_USER_CONTEXT
+                ),
+                context,
+            )
+
+        try:
+
+            result = self.planner_service.run_with_adjustment(
+                request.model_copy(deep=True),
+                user_id=user_id,
+            )
+
+            if isinstance(result, ErrorResponse):
+
+                return result, context
+
+            if isinstance(
+                result,
+                PlannerClarificationResponse,
+            ):
+
+                updated = context.model_copy(
+                    deep=True,
+                    update={
+                        "pending_plan": None,
+                        "draft_presented": False,
+                    },
+                )
+
+                return (
+                    MessageResponse(
+                        content=(
+                            "계획 생성에 추가 확인이 필요해요. "
+                            "목표와 학기 기간, 가용 시간 정보를 "
+                            "확인해 주세요. "
+                            "아직 계획은 저장되지 않았어요."
+                        )
+                    ),
+                    updated,
+                )
+
+            if not isinstance(
+                result,
+                PlannerAdjustmentResult,
+            ):
+
+                return (
+                    self._error(
+                        AgentErrorCode.INVALID_LLM_RESPONSE
+                    ),
+                    context,
+                )
+
+            pending = PendingPlannerPlan(
+                request=request,
+                result=result,
+            )
+
+            rendered = render_planner_result(pending)
+
+            updated = (
+                GoalConversationContext.model_validate({
+                    **context.model_dump(),
+                    "draft_presented": False,
+                    "pending_plan": pending.model_dump(),
+                })
+            )
+
+            return rendered, updated
+
+        except (TypeError, ValueError):
+
+            return (
+                self._error(
+                    AgentErrorCode.INVALID_LLM_RESPONSE
+                ),
+                context,
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                "Planner turn failed: type=%s",
+                type(error).__name__,
+            )
+
+            return (
+                self._error(
+                    AgentErrorCode.LLM_REQUEST_ERROR
+                ),
+                context,
+            )
+
+
+
     def run_turn(
         self,
         message: str,
@@ -358,6 +539,7 @@ class AgentOrchestrator:
         user_id: str,
         context: GoalConversationContext,
         reference_date: date,
+        planning_input: PlannerTurnInput | None = None,
     ) -> tuple[MessageResponse | ErrorResponse, GoalConversationContext]:
         """대화 상태를 호출자로부터 받고 반환하는 통합 진입점.
 
@@ -378,19 +560,201 @@ class AgentOrchestrator:
         if self.goal_router is None or self.goal_service is None:
             return self._error(AgentErrorCode.TOOL_NOT_AVAILABLE), original
         try:
-            route = self.goal_router.classify(message, original.model_copy(deep=True))
+            if self.planner_service is None:
+
+                route = self.goal_router.classify(
+                    message,
+                    original.model_copy(deep=True),
+                )
+
+            else:
+
+                route = self.goal_router.classify(
+                    message,
+                    original.model_copy(deep=True),
+                    planner_enabled=True,
+                )
         except (ValidationError, ValueError, TypeError):
             return self._error(AgentErrorCode.INVALID_LLM_RESPONSE), original
         except Exception as error:
             logger.warning("Goal routing failed: type=%s", type(error).__name__)
             return self._error(AgentErrorCode.LLM_REQUEST_ERROR), original
+
+        # ------------------------------------------
+        # Planner 계획 생성
+        # ------------------------------------------
+
+        if route == "planner":
+
+            return self._run_planner_turn(
+                user_id=user_id,
+                context=original,
+                reference_date=reference_date,
+                planning_input=planning_input,
+            )
+
+        # ------------------------------------------
+        # Planner 계획 초안 확인
+        # ------------------------------------------
+
+        if route == "planner_approval":
+
+            pending = original.pending_plan
+
+            if (
+                self.planner_service is None
+                or pending is None
+            ):
+
+                return (
+                    MessageResponse(
+                        content=(
+                            "먼저 검토할 계획 초안을 "
+                            "만들어 주세요."
+                        )
+                    ),
+                    original,
+                )
+
+            # 날짜 또는 서버 제공 정보가 달라졌다면
+            # 이전 검증 결과를 그대로 사용하지 않는다.
+            if reference_date != pending.request.reference_date:
+
+                return (
+                    MessageResponse(
+                        content=(
+                            "계획의 기준 날짜가 달라졌어요. "
+                            "계획을 다시 생성해 주세요."
+                        )
+                    ),
+                    original.model_copy(
+                        update={"pending_plan": None}
+                    ),
+                )
+
+            if planning_input is not None:
+
+                try:
+
+                    latest_request = build_planner_request(
+                        original.state,
+                        planning_input,
+                        reference_date=reference_date,
+                    )
+
+                except (TypeError, ValueError):
+
+                    return (
+                        self._error(
+                            AgentErrorCode.INVALID_USER_CONTEXT
+                        ),
+                        original,
+                    )
+
+                if latest_request != pending.request:
+
+                    return (
+                        MessageResponse(
+                            content=(
+                                "계획에 사용된 정보가 변경되었어요. "
+                                "계획을 다시 생성해 주세요."
+                            )
+                        ),
+                        original.model_copy(
+                            update={"pending_plan": None}
+                        ),
+                    )
+
+            if not pending.result.ready_for_plan_confirmation:
+
+                return (
+                    MessageResponse(
+                        content=(
+                            "아직 가용 시간이나 시간 초과 문제에 "
+                            "대한 확인이 필요해요. "
+                            "계획은 저장하지 않았어요."
+                        )
+                    ),
+                    original,
+                )
+
+            return (
+                MessageResponse(
+                    content=(
+                        "현재 계획은 검토할 수 있는 초안이에요. "
+                        "아직 실제 저장 및 승인 적용 기능이 "
+                        "연결되지 않았어요. "
+                        "별도 변경 제안도 적용하지 않았어요."
+                    )
+                ),
+                original,
+            )
+
+        # ------------------------------------------
+        # Planner 계획 초안 거절
+        # ------------------------------------------
+
+        if route == "planner_reject":
+
+            if (
+                self.planner_service is None
+                or original.pending_plan is None
+            ):
+
+                return (
+                    MessageResponse(
+                        content="현재 거절할 계획 초안이 없어요."
+                    ),
+                    original,
+                )
+
+            updated = original.model_copy(
+                deep=True,
+                update={
+                    "pending_plan": None,
+                    "draft_presented": False,
+                },
+            )
+
+            return (
+                MessageResponse(
+                    content=(
+                        "현재 계획 초안을 제외했어요. "
+                        "목표 정보는 유지했으며 "
+                        "실제로 저장된 데이터는 변경하지 않았어요."
+                    )
+                ),
+                updated,
+            )
+
         if route == "general":
             result = self.run(message, user_id=user_id)
             if isinstance(result, ErrorResponse):
                 return result, original
-            return result, original.model_copy(update={"draft_presented": False})
+            return result, original.model_copy(
+                update={
+                    "draft_presented": False,
+                    "pending_plan": None,
+                }
+            )
         if route == "clarify":
-            return MessageResponse(content="새 목표를 설정하거나 수정하려는 건가요, 아니면 기존 계획이나 기록을 확인하려는 건가요? 원하는 요청을 구체적으로 다시 말해 주세요."), original.model_copy(update={"draft_presented": False})
+
+            return (
+                MessageResponse(
+                    content=(
+                        "목표를 설정하거나 수정하려는 건가요, "
+                        "아니면 계획을 생성하거나 기존 기록을 "
+                        "확인하려는 건가요? "
+                        "원하는 요청을 구체적으로 알려 주세요."
+                    )
+                ),
+                original.model_copy(
+                    update={
+                        "draft_presented": False,
+                        "pending_plan": None,
+                    }
+                ),
+            )
         if route == "approval":
             if not has_pending_draft(original):
                 return MessageResponse(content="먼저 검토할 목표 초안을 만들어 주세요."), original
