@@ -4,12 +4,13 @@ import {
   mockGetGoals,
   mockGetLoad,
   mockGetProgress,
+  mockGetRewards,
   mockGetTask,
   mockGetTasks,
   mockPostProgress,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
@@ -59,4 +60,10 @@ export function undoProgress(id: number, eventId: number): Promise<ProgressRespo
 export function getLoad(weekStart?: string): Promise<Load> {
   if (USE_MOCK) return mockGetLoad(weekStart);
   return apiFetch<Load>(`/load${weekStart ? `?week_start=${weekStart}` : ""}`);
+}
+
+/** GET /rewards — 도토리 잔액과 지급 이력 (초안. 응답 형식은 프론트 제안, B1 합의 필요) */
+export function getRewards(): Promise<Rewards> {
+  if (USE_MOCK) return mockGetRewards();
+  return apiFetch<Rewards>("/rewards");
 }

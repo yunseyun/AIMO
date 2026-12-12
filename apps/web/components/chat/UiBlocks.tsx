@@ -14,9 +14,11 @@ interface UiBlocksProps {
   onAsk: (text: string) => void;
   /** AI 답을 기다리는 중 */
   chatBusy: boolean;
+  /** 이 작업 카드 아래에 보상 카드를 붙일지 (대화에서 그 작업의 가장 최근 카드만) */
+  showReward: (taskId: number) => boolean;
 }
 
-export function UiBlocks({ blocks, onAsk, chatBusy }: UiBlocksProps) {
+export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps) {
   if (blocks.length === 0) return null;
   return (
     <>
@@ -24,7 +26,15 @@ export function UiBlocks({ blocks, onAsk, chatBusy }: UiBlocksProps) {
         const key = `${block.type}-${i}`;
         switch (block.type) {
           case "task_card":
-            return <TaskCard key={key} taskId={block.ref.task_id} onAsk={onAsk} chatBusy={chatBusy} />;
+            return (
+              <TaskCard
+                key={key}
+                taskId={block.ref.task_id}
+                onAsk={onAsk}
+                chatBusy={chatBusy}
+                showReward={showReward(block.ref.task_id)}
+              />
+            );
           default:
             return <PendingCard key={key} block={block} />;
         }

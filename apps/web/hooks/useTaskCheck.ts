@@ -75,6 +75,7 @@ export function useTaskCheck() {
       // 작업 상태와 부하는 서버 기준으로 다시 맞춘다.
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.load.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rewards });
     },
   });
 

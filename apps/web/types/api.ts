@@ -149,6 +149,36 @@ export interface Load {
   feasible: boolean | null;
 }
 
+/* ───────── 보상(도토리) ───────── */
+
+export type RewardType = "task" | "milestone" | "goal" | "weekly_review";
+
+/**
+ * 도토리 지급·회수 거래 (data-model RewardTransaction).
+ * 회수는 acorn_delta가 음수다. 작업 보상은 예상 분을 누적해 30분마다 1개라 한 번 완료해도 0개일 수 있다.
+ */
+export interface RewardTransaction {
+  id: number;
+  reward_type: RewardType;
+  target_id: number;
+  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null */
+  cause_event_id: number | null;
+  minutes_delta: number;
+  acorn_delta: number;
+  created_at: string;
+}
+
+/**
+ * GET /rewards (초안). api-spec에 응답 형식이 없어 프론트가 제안한 형식이다 — B1 합의 필요.
+ * history는 최신 거래가 먼저 온다.
+ */
+export interface Rewards {
+  balance: number;
+  /** 다음 작업 도토리까지 남은 예상 분. 지급 기준(30분)은 서버 설정값이라 화면에서 계산하지 않는다. */
+  minutes_to_next_acorn: number;
+  history: RewardTransaction[];
+}
+
 /** 오류 응답 `{"detail": "..."}` */
 export interface ApiErrorBody {
   detail: string;

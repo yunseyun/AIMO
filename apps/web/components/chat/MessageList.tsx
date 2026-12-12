@@ -32,6 +32,13 @@ export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageList
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   };
 
+  // 같은 작업 카드가 여러 번 나오면 보상은 가장 최근 카드에만 붙인다 (같은 보상을 두 번 보여주지 않도록).
+  const latestCardOf = new Map<number, string>();
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    for (const b of m.uiBlocks) if (b.type === "task_card") latestCardOf.set(b.ref.task_id, m.id);
+  }
+
   const last = messages.at(-1);
   const justSent = last?.role === "user" && last.status === "sending";
 
@@ -99,7 +106,12 @@ export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageList
         return (
           <AssistantRow key={m.id} showMark={prevRole !== "assistant"}>
             {m.content ? <AssistantBubble>{m.content}</AssistantBubble> : null}
-            <UiBlocks blocks={m.uiBlocks} onAsk={onAsk} chatBusy={isWaiting} />
+            <UiBlocks
+              blocks={m.uiBlocks}
+              onAsk={onAsk}
+              chatBusy={isWaiting}
+              showReward={(taskId) => latestCardOf.get(taskId) === m.id}
+            />
           </AssistantRow>
         );
       })}

@@ -90,6 +90,7 @@ export function useChat() {
       // AI는 대화 중에 실행 기록·가용 시간 등을 저장할 수 있다. 레일의 작업·부하를 서버 값으로 다시 맞춘다.
       void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
       void queryClient.invalidateQueries({ queryKey: queryKeys.load.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rewards });
     },
     onError: (err, { localId }) => setUserStatus(localId, "failed", err.message),
   });

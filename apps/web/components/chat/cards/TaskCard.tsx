@@ -2,6 +2,7 @@
 
 import type { HTMLAttributes, ReactNode } from "react";
 import { Check } from "lucide-react";
+import { RewardCard } from "@/components/chat/cards/RewardCard";
 import { useTask } from "@/hooks/useTask";
 import { useTaskCheck, type CheckNotice } from "@/hooks/useTaskCheck";
 import { cn } from "@/lib/cn";
@@ -14,6 +15,8 @@ interface TaskCardProps {
   onAsk: (text: string) => void;
   /** AI 답을 기다리는 중이라 채팅으로 보낼 수 없음 */
   chatBusy: boolean;
+  /** 완료 상태일 때 아래에 보상 카드를 붙인다 */
+  showReward: boolean;
 }
 
 /**
@@ -23,7 +26,7 @@ interface TaskCardProps {
  *   채팅으로 요청한다.
  * - [더 작게 나누기]: API에 없는 기능(open-decisions #7)이라 "합의 전"으로 막아 둔다.
  */
-export function TaskCard({ taskId, onAsk, chatBusy }: TaskCardProps) {
+export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps) {
   const { task, goal } = useTask(taskId);
   const check = useTaskCheck();
 
@@ -61,59 +64,64 @@ export function TaskCard({ taskId, onAsk, chatBusy }: TaskCardProps) {
   const notice = check.notice?.taskId === t.id ? check.notice : null;
 
   return (
-    <CardFrame aria-label={`작업 카드: ${t.title}`}>
-      <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">{goal?.title ?? " "}</p>
-        <StatusChip task={t} />
-      </div>
-      <h3
-        className={cn(
-          "mt-0.5 text-[15.5px] font-bold leading-[1.4] [overflow-wrap:anywhere]",
-          t.status === "done" && "text-faint line-through decoration-lav",
-        )}
-      >
-        {t.title}
-      </h3>
-
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-        <dt className="text-muted">예상</dt>
-        <dd className="tabular">{formatMinutes(t.est_minutes)}</dd>
-        <dt className="text-muted">완료 기준</dt>
-        <dd className={cn("[overflow-wrap:anywhere]", !t.done_criteria && "text-faint")}>
-          {t.done_criteria || "아직 정하지 않았어요"}
-        </dd>
-      </dl>
-
-      {open ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => check.complete(t)} disabled={busy} className={btn.primary}>
-            {check.pendingAction === "done" ? "기록하는 중…" : "완료했어요"}
-          </button>
-          <button
-            type="button"
-            onClick={() => onAsk(`${t.title} 예상 시간 바꾸고 싶어`)}
-            disabled={busy || chatBusy}
-            className={btn.outline}
-          >
-            시간 변경
-          </button>
-          <button type="button" onClick={() => check.postpone(t)} disabled={busy} className={btn.ghost}>
-            {check.pendingAction === "postpone" ? "미루는 중…" : "미루기"}
-          </button>
-          <button
-            type="button"
-            disabled
-            title="작업 나누기는 팀 합의 전이라 아직 쓸 수 없어요"
-            className={cn(btn.ghost, "gap-1.5")}
-          >
-            더 작게 나누기
-            <span className="rounded-full bg-pending-bg px-1.5 py-px text-[11px] text-muted">합의 전</span>
-          </button>
+    <>
+      <CardFrame aria-label={`작업 카드: ${t.title}`}>
+        <div className="flex items-start gap-2">
+          <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">{goal?.title ?? "\u00a0"}</p>
+          <StatusChip task={t} />
         </div>
-      ) : null}
+        <h3
+          className={cn(
+            "mt-0.5 text-[15.5px] font-bold leading-[1.4] [overflow-wrap:anywhere]",
+            t.status === "done" && "text-faint line-through decoration-lav",
+          )}
+        >
+          {t.title}
+        </h3>
 
-      <CardNotice task={t} notice={notice} busy={busy} onUndo={() => check.undo(t)} />
-    </CardFrame>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+          <dt className="text-muted">예상</dt>
+          <dd className="tabular">{formatMinutes(t.est_minutes)}</dd>
+          <dt className="text-muted">완료 기준</dt>
+          <dd className={cn("[overflow-wrap:anywhere]", !t.done_criteria && "text-faint")}>
+            {t.done_criteria || "아직 정하지 않았어요"}
+          </dd>
+        </dl>
+
+        {open ? (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => check.complete(t)} disabled={busy} className={btn.primary}>
+              {check.pendingAction === "done" ? "기록하는 중…" : "완료했어요"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onAsk(`${t.title} 예상 시간 바꾸고 싶어`)}
+              disabled={busy || chatBusy}
+              className={btn.outline}
+            >
+              시간 변경
+            </button>
+            <button type="button" onClick={() => check.postpone(t)} disabled={busy} className={btn.ghost}>
+              {check.pendingAction === "postpone" ? "미루는 중…" : "미루기"}
+            </button>
+            <button
+              type="button"
+              disabled
+              title="작업 나누기는 팀 합의 전이라 아직 쓸 수 없어요"
+              className={cn(btn.ghost, "gap-1.5")}
+            >
+              더 작게 나누기
+              <span className="rounded-full bg-pending-bg px-1.5 py-px text-[11px] text-muted">합의 전</span>
+            </button>
+          </div>
+        ) : null}
+
+        <CardNotice task={t} notice={notice} busy={busy} onUndo={() => check.undo(t)} />
+      </CardFrame>
+      {showReward && t.status === "done" ? (
+        <RewardCard task={t} eventId={notice?.kind === "done" ? notice.eventId : undefined} />
+      ) : null}
+    </>
   );
 }
 

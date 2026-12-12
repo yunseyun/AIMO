@@ -122,7 +122,7 @@ function pickReply(message: string): MockReply {
     }
     if (task.status === "done") {
       return {
-        content: `${withObjectParticle(task.title)} 이미 완료로 기록해 두었어요.`,
+        content: `${withObjectParticle(task.title)} 이미 완료로 기록해 두었어요. 같은 완료라 도토리는 다시 주지 않아요.`,
         ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
         mascot: null,
       };

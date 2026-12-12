@@ -1,5 +1,5 @@
 import { thisWeekStart } from "@/lib/week";
-import type { Goal, Task } from "@/types/api";
+import type { Goal, RewardTransaction, Task } from "@/types/api";
 
 /*
  * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
@@ -33,10 +33,15 @@ interface MockDb {
   nextEventId: number;
   /** 실패 확인용: 여기 있는 작업은 다음 실행 기록 한 번이 네트워크 오류로 실패한다. */
   failOnce: Set<number>;
+  /** 도토리 원장 (GET /rewards 초안). 지난주까지 모은 값으로 시작한다. */
+  rewards: { balance: number; taskMinutesTotal: number; history: RewardTransaction[]; nextTxId: number };
 }
 
 /** 서버 설정값 하나로 관리하는 여유 비율 (api-spec: MVP 20%). 하드코딩은 Mock에서만. */
 export const MOCK_BUFFER_RATIO = 0.2;
+
+/** 작업 도토리 기준: 완료한 작업의 예상 분 누적 30분마다 1개 (open-decisions #5). 하드코딩은 Mock에서만. */
+export const MOCK_ACORN_MINUTES = 30;
 
 let db: MockDb | null = null;
 
@@ -78,6 +83,16 @@ function seed(): MockDb {
     events: [],
     nextEventId: 1,
     failOnce: new Set(),
+    // 지난주: 작업 285분(도토리 9개, 다음 도토리까지 15분) + 주간 회고 3개 = 12개
+    rewards: {
+      balance: 12,
+      taskMinutesTotal: 285,
+      history: [
+        { id: 2, reward_type: "weekly_review", target_id: 1, cause_event_id: null, minutes_delta: 0, acorn_delta: 3, created_at: "2026-11-29T12:00:00Z" },
+        { id: 1, reward_type: "task", target_id: 90, cause_event_id: null, minutes_delta: 285, acorn_delta: 9, created_at: "2026-11-28T09:00:00Z" },
+      ],
+      nextTxId: 3,
+    },
   };
   applyScenario(db, readScenario());
   return db;

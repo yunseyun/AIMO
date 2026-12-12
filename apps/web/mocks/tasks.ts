@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
-import { MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery } from "@/types/api";
+import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
+import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -22,6 +22,42 @@ function assertMonday(weekStart: string) {
   if (!WEEK_RE.test(weekStart) || Number.isNaN(d.getTime()) || d.getUTCDay() !== 1) {
     throw new ApiError(422, "week_start는 월요일 날짜여야 합니다.");
   }
+}
+
+/**
+ * 작업 도토리 지급·회수 (open-decisions #5, data-model "도토리 지급 기준").
+ * 완료가 되면 예상 분을 누적에 더하고 floor(누적/30)의 변화량만큼 지급, 완료가 풀리면 같은 방식으로 회수한다.
+ * 부분 완료는 보상하지 않는다. Mock의 작업은 모두 승인된 계획에 있던 작업으로 보고, 지금 예상 분을 고정 분으로 쓴다.
+ */
+function applyTaskReward(task: Task, wasDone: boolean, causeEventId: number) {
+  const isDone = task.status === "done";
+  if (wasDone === isDone) return;
+  const r = mockDb().rewards;
+  const minutes = isDone ? task.est_minutes : -task.est_minutes;
+  const before = Math.floor(r.taskMinutesTotal / MOCK_ACORN_MINUTES);
+  r.taskMinutesTotal += minutes;
+  const acorns = Math.floor(r.taskMinutesTotal / MOCK_ACORN_MINUTES) - before;
+  r.balance += acorns;
+  r.history.unshift({
+    id: r.nextTxId++,
+    reward_type: "task",
+    target_id: task.id,
+    cause_event_id: causeEventId,
+    minutes_delta: minutes,
+    acorn_delta: acorns,
+    created_at: new Date().toISOString(),
+  });
+}
+
+/** GET /rewards (초안 — 응답 형식은 프론트 제안, B1 합의 필요) */
+export async function mockGetRewards(): Promise<Rewards> {
+  await mockSleep(200, 400);
+  const r = mockDb().rewards;
+  return clone({
+    balance: r.balance,
+    minutes_to_next_acorn: MOCK_ACORN_MINUTES - (r.taskMinutesTotal % MOCK_ACORN_MINUTES),
+    history: r.history,
+  });
 }
 
 /** GET /goals */
@@ -111,6 +147,7 @@ export function recordProgress(id: number, req: ProgressRequest): ProgressRespon
     corrects_event_id: null,
     before,
   });
+  applyTaskReward(task, before.status === "done", eventId);
 
   return { task: clone(task), event_id: eventId };
 }
@@ -163,6 +200,7 @@ export async function mockUndoProgress(id: number, eventId: number): Promise<Pro
     corrects_event_id: eventId,
     before,
   });
+  applyTaskReward(task, before.status === "done", undoId);
 
   return { task: clone(task), event_id: undoId };
 }
