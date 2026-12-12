@@ -3,15 +3,16 @@
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api/client";
-import { approveProposal, getProposal, rejectProposal } from "@/lib/api/proposals";
+import { approveProposal, getProposal, rejectProposal, revertProposal } from "@/lib/api/proposals";
 import { getTask } from "@/lib/api/tasks";
 import { queryKeys } from "@/lib/query-keys";
 import type { ProposalDecision } from "@/types/api";
 
-export type ProposalAction = "approve" | "reject";
+export type ProposalAction = "approve" | "reject" | "revert";
 
 /** 처리 실패 안내. conflict = 409(계획이 바뀜·이미 처리됨) → 최신 상태를 다시 읽는다 */
 export interface ProposalNotice {
+  action: ProposalAction;
   kind: "conflict" | "error";
   message: string;
 }
@@ -21,6 +22,7 @@ export interface ProposalNotice {
  * - GET /proposals/{id} + 변경 대상 작업 이름(GET /tasks/{id})
  * - 승인·거절 후에는 같은 ID를 다시 조회하고, 작업·부하도 서버 값으로 다시 맞춘다.
  * - 409는 "이미 처리됐거나 계획이 바뀐" 경우라 서버 문구를 보여주고 최신 상태로 다시 그린다.
+ * - [되돌리기]: POST /proposals/{id}/revert (초안). 승인 이후 계획이 바뀌었으면 409 → 버튼을 막는다.
  */
 export function useProposal(proposalId: number) {
   const queryClient = useQueryClient();
@@ -45,10 +47,19 @@ export function useProposal(proposalId: number) {
   };
 
   const mutation = useMutation<ProposalDecision, Error, ProposalAction>({
-    mutationFn: (action) => (action === "approve" ? approveProposal(proposalId) : rejectProposal(proposalId)),
+    mutationFn: (action) =>
+      action === "approve"
+        ? approveProposal(proposalId)
+        : action === "reject"
+          ? rejectProposal(proposalId)
+          : revertProposal(proposalId),
     onMutate: () => setNotice(null),
-    onError: (err) =>
-      setNotice({ kind: err instanceof ApiError && err.status === 409 ? "conflict" : "error", message: err.message }),
+    onError: (err, action) =>
+      setNotice({
+        action,
+        kind: err instanceof ApiError && err.status === 409 ? "conflict" : "error",
+        message: err.message,
+      }),
     // 성공이든 409든 서버의 최신 상태로 다시 그린다.
     onSettled: refreshPlan,
   });

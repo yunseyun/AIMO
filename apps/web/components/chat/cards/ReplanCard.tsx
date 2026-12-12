@@ -22,6 +22,7 @@ interface ReplanCardProps {
  * - API는 조정안 하나에 변경 목록 하나라서 A/B 선택(라디오)은 없다.
  * - 승인 전에는 "바꿨어요"라고 쓰지 않는다. 처리된 카드는 버튼을 숨기고 상태 문구만 남긴다.
  * - 409는 서버 문구를 보여주고 최신 상태로 다시 그린다. 계획이 바뀐 경우 [새 조정안 요청하기]를 둔다.
+ * - 승인한 조정안은 [되돌리기](초안 API). 승인 이후 계획이 바뀌어 409면 버튼을 막는다 (api-spec 재계획 되돌리기).
  */
 export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
   const { proposal, taskById, decide, pendingAction, notice } = useProposal(proposalId);
@@ -55,7 +56,10 @@ export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
 
   const p = proposal.data;
   const busy = pendingAction !== undefined;
-  const staleVersion = notice?.kind === "conflict" && p.status === "pending";
+  const conflict = notice?.kind === "conflict" ? notice.action : undefined;
+  // 승인하려 했는데 그사이 계획이 바뀜 / 되돌리려 했는데 승인 이후 계획이 바뀜
+  const staleVersion = conflict === "approve" && p.status === "pending";
+  const revertBlocked = conflict === "revert" && p.status === "approved";
 
   return (
     <Frame aria-label="조정안">
@@ -92,7 +96,12 @@ export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
         </div>
       ) : null}
 
-      <Result proposal={p} />
+      <Result
+        proposal={p}
+        onRevert={() => decide("revert")}
+        reverting={pendingAction === "revert"}
+        revertBlocked={revertBlocked}
+      />
       {notice ? (
         <div role="alert" className="mt-2.5 text-[12.5px] text-pink-ink">
           <p>{notice.message}</p>
@@ -206,16 +215,38 @@ function changeLabel(change: ProposalChange, task: Task | undefined, status: Pro
   }
 }
 
-function Result({ proposal }: { proposal: Proposal }) {
+function Result({
+  proposal,
+  onRevert,
+  reverting,
+  revertBlocked,
+}: {
+  proposal: Proposal;
+  onRevert: () => void;
+  reverting: boolean;
+  /** 승인 이후 계획이 바뀌어 되돌릴 수 없음(409) */
+  revertBlocked: boolean;
+}) {
   if (proposal.status === "pending") return null;
-  const text = {
-    approved: "승인해서 반영했어요 · 변경 이력에 저장됨",
-    rejected: "그대로 두기로 했어요",
-    reverted: "되돌려서 원래 계획으로 돌아갔어요",
-  }[proposal.status];
+  if (proposal.status === "approved") {
+    return (
+      <p role="status" className="mt-3 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-ok-ink">
+        승인해서 반영했어요 · 변경 이력에 저장됨 ·
+        <button
+          type="button"
+          onClick={onRevert}
+          disabled={reverting || revertBlocked}
+          title={revertBlocked ? "승인 이후 계획이 바뀌어 되돌릴 수 없어요" : undefined}
+          className="font-bold text-violet-deep underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline"
+        >
+          {reverting ? "되돌리는 중…" : "되돌리기"}
+        </button>
+      </p>
+    );
+  }
   return (
-    <p role="status" className={cn("mt-3 text-[12.5px]", proposal.status === "approved" ? "text-ok-ink" : "text-muted")}>
-      {text}
+    <p role="status" className="mt-3 text-[12.5px] text-muted">
+      {proposal.status === "rejected" ? "그대로 두기로 했어요" : "되돌려서 원래 계획으로 돌아갔어요"}
     </p>
   );
 }
