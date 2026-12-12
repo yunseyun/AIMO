@@ -2,8 +2,9 @@ import { ApiError } from "@/lib/api/client";
 import { formatMinutes } from "@/lib/format";
 import { withObjectParticle } from "@/lib/navigation";
 import { mockDb } from "@/mocks/db";
-import { recordProgress } from "@/mocks/tasks";
-import type { ChatRequest, ChatResponse, Task } from "@/types/api";
+import { createProposal } from "@/mocks/proposals";
+import { computeLoadFigures, recordAvailability, recordProgress } from "@/mocks/tasks";
+import type { ChatRequest, ChatResponse, ProposalChange, Task } from "@/types/api";
 
 /*
  * POST /chat Mock. 백엔드(B2)가 준비되기 전 화면 개발용이다.
@@ -20,6 +21,76 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type MockReply = Omit<ChatResponse, "conversation_id" | "message_id">;
 
 const weekTasks = () => mockDb().tasks.filter((t) => t.week_start === mockDb().weekStart);
+
+/**
+ * "이번 주 4시간밖에 없어" / "계획 조정해 줘" (api-spec "POST /proposals" 흐름).
+ * 1) 시간을 말했으면 가용 시간부터 바로 기록한다(source=chat). 2) 쓸 수 있는 시간을 넘으면 작업 재배치만 담은 조정안을 만든다.
+ * 조정안은 아직 반영 전이므로 "바꿨어요"라고 말하지 않는다 (가이드 §4.4).
+ * 작업 고르기는 Mock 전용 단순 규칙: 남은 시간이 큰 시작 전 작업부터 미루기("줄여"라고 하면 예상 시간을 절반으로).
+ */
+function replanReply(text: string): MockReply {
+  const db = mockDb();
+  const week = db.weekStart;
+  const hours = /(\d+)\s*시간\s*(밖에|만)/.exec(text);
+  let prefix = "";
+  if (hours) {
+    recordAvailability(week, Number(hours[1]) * 60, "chat");
+    prefix = `이번 주 가용 시간을 ${formatMinutes(Number(hours[1]) * 60)}으로 기록했어요. `;
+  }
+
+  const load = computeLoadFigures(week);
+  if (load.usable_minutes === null) {
+    return {
+      content: "이번 주에 쓸 수 있는 시간을 알려 주면 그 안에 들어오도록 조정안을 만들어 볼게요.",
+      ui_blocks: [],
+      mascot: { state: "confused" },
+    };
+  }
+  if (!load.overload_minutes) {
+    return {
+      content: `${prefix}지금 계획은 쓸 수 있는 시간 안에 들어와요. 바꿀 작업은 없어요.`,
+      ui_blocks: [],
+      mascot: { state: "together" },
+    };
+  }
+
+  const shrink = /줄여/.test(text);
+  const left = (t: Task) => Math.round((t.est_minutes * (100 - t.progress_percent)) / 100);
+  const candidates = db.tasks
+    .filter((t) => t.week_start === week && t.status === "todo")
+    .sort((a, b) => left(b) - left(a));
+  const changes: ProposalChange[] = [];
+  let remaining = load.remaining_minutes;
+  for (const t of candidates) {
+    if (remaining <= load.usable_minutes) break;
+    if (shrink) {
+      const half = Math.max(15, Math.round(t.est_minutes / 2 / 15) * 15);
+      changes.push({ task_id: t.id, action: "set_minutes", new_est_minutes: half });
+      remaining -= t.est_minutes - half;
+    } else {
+      changes.push({ task_id: t.id, action: "postpone" });
+      remaining -= left(t);
+    }
+  }
+  if (changes.length === 0) {
+    return {
+      content: `${prefix}쓸 수 있는 시간을 ${formatMinutes(load.overload_minutes)} 넘었지만, 미룰 수 있는 시작 전 작업이 없어요. 어떤 작업을 줄일지 같이 정해 볼까요?`,
+      ui_blocks: [],
+      mascot: { state: "support" },
+    };
+  }
+
+  const proposal = createProposal({
+    week_start: week,
+    reason: `${hours ? `이번 주 가용 시간이 ${formatMinutes(Number(hours[1]) * 60)}으로 줄어 ` : ""}배정 한도를 ${load.overload_minutes}분 초과함`,
+    changes,
+  });
+  return {
+    content: `${prefix}조정안을 만들었어요. 아직 아무것도 바꾸지 않았고, 승인하면 그때 반영할게요.`,
+    ui_blocks: [{ type: "replan_card", ref: { proposal_id: proposal.id } }],
+    mascot: { state: "adjust" },
+  };
+}
 
 /**
  * 메시지에서 이번 주 작업을 찾는다 (Mock 전용 단순 규칙).
@@ -73,14 +144,8 @@ function pickReply(message: string): MockReply {
         };
   }
 
-  if (/시간.*(줄|밖에|만)|4시간|계획 조정/.test(text)) {
-    // api-spec.md "POST /chat 응답 계약" 예시
-    return {
-      content:
-        "이번 주 가용 시간을 4시간으로 기록했어요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
-      ui_blocks: [{ type: "replan_card", ref: { proposal_id: 12 } }],
-      mascot: { state: "adjust" },
-    };
+  if (/\d+\s*시간\s*(밖에|만)|계획 조정|조정해/.test(text)) {
+    return replanReply(text);
   }
   const percentMatch = /절반|반쯤|(\d{1,3})\s*%/.exec(text);
   if (percentMatch) {

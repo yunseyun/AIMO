@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, LoadFigures, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -11,13 +11,13 @@ import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Rewa
 const WEEK_RE = /^\d{4}-\d{2}-\d{2}$/;
 const clone = <T>(v: T): T => structuredClone(v);
 
-function findTask(id: number): Task {
+export function findTask(id: number): Task {
   const task = mockDb().tasks.find((t) => t.id === id);
   if (!task) throw new ApiError(404, "작업을 찾을 수 없어요.");
   return task;
 }
 
-function assertMonday(weekStart: string) {
+export function assertMonday(weekStart: string) {
   const d = new Date(`${weekStart}T00:00:00Z`);
   if (!WEEK_RE.test(weekStart) || Number.isNaN(d.getTime()) || d.getUTCDay() !== 1) {
     throw new ApiError(422, "week_start는 월요일 날짜여야 합니다.");
@@ -148,6 +148,7 @@ export function recordProgress(id: number, req: ProgressRequest): ProgressRespon
     before,
   });
   applyTaskReward(task, before.status === "done", eventId);
+  db.planVersion++;
 
   return { task: clone(task), event_id: eventId };
 }
@@ -201,28 +202,24 @@ export async function mockUndoProgress(id: number, eventId: number): Promise<Pro
     before,
   });
   applyTaskReward(task, before.status === "done", undoId);
+  db.planVersion++;
 
   return { task: clone(task), event_id: undoId };
 }
 
-/** GET /load?week_start= */
-export async function mockGetLoad(weekStart?: string): Promise<Load> {
-  await mockSleep(300, 600);
-  const db = mockDb();
-  const week = weekStart ?? thisWeekStart();
-  assertMonday(week);
-
-  // 남은 작업량: 이번 주에 배정된 todo·partial 작업의 남은 분
-  const remaining = db.tasks
+/**
+ * 부하 수치 계산 (Mock 전용 — 실제로는 서버가 계산한다).
+ * 남은 작업량 = 그 주에 배정된 todo·partial 작업의 남은 분. tasks를 넘기면 그 목록으로 계산한다(조정안 영향 미리 계산용).
+ */
+export function computeLoadFigures(week: string, tasks: Task[] = mockDb().tasks): LoadFigures {
+  const remaining = tasks
     .filter((t) => t.week_start === week && (t.status === "todo" || t.status === "partial"))
     .reduce((sum, t) => sum + Math.round((t.est_minutes * (100 - t.progress_percent)) / 100), 0);
 
-  const avail = db.availability[week];
+  const avail = mockDb().availability[week];
   if (!avail) {
     return {
       available_minutes: null,
-      availability_source: null,
-      availability_confirmed: null,
       usable_minutes: null,
       remaining_minutes: remaining,
       overload_minutes: null,
@@ -231,14 +228,11 @@ export async function mockGetLoad(weekStart?: string): Promise<Load> {
       feasible: null,
     };
   }
-
   const usable = Math.floor(avail.minutes * (1 - MOCK_BUFFER_RATIO));
   const overload = Math.max(0, remaining - usable);
   const overAvailable = Math.max(0, remaining - avail.minutes);
   return {
     available_minutes: avail.minutes,
-    availability_source: avail.source,
-    availability_confirmed: avail.confirmed,
     usable_minutes: usable,
     remaining_minutes: remaining,
     overload_minutes: overload,
@@ -247,4 +241,27 @@ export async function mockGetLoad(weekStart?: string): Promise<Load> {
     // api-spec에 feasible 정의가 따로 없어, 가용 시간 안에 들어오는지로 둔다(using_buffer는 경고만).
     feasible: overAvailable === 0,
   };
+}
+
+/** GET /load?week_start= */
+export async function mockGetLoad(weekStart?: string): Promise<Load> {
+  await mockSleep(300, 600);
+  const week = weekStart ?? thisWeekStart();
+  assertMonday(week);
+  const avail = mockDb().availability[week];
+  return {
+    ...computeLoadFigures(week),
+    availability_source: avail?.source ?? null,
+    availability_confirmed: avail?.confirmed ?? null,
+  };
+}
+
+/**
+ * 가용 시간 기록 (PUT /availability의 Mock). 채팅에서 "이번 주 4시간밖에 없어"라고 하면
+ * B2가 조정안보다 먼저 바로 저장한다 (api-spec 승인 경계). 계획 버전이 오른다.
+ */
+export function recordAvailability(week: string, minutes: number, source: "user" | "chat") {
+  const db = mockDb();
+  db.availability[week] = { minutes, source, confirmed: true };
+  db.planVersion++;
 }

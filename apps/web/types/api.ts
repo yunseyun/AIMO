@@ -144,19 +144,71 @@ export type LoadStatus = "within" | "using_buffer" | "needs_adjustment";
 export type AvailabilitySource = "user" | "chat" | "last_week" | "pattern";
 
 /**
- * GET /load. 지난주 값도 기본 패턴도 없는 첫 사용 상태에서는
- * remaining_minutes 외의 값이 null이다 (프론트는 "검증 불가"로 표시).
+ * 부하 수치 (apps/api LoadFigures). 조정안의 impact에도 같은 형식이 쓰인다.
+ * 가용 시간을 알 수 없으면(첫 사용) remaining_minutes 외의 값이 null이다 (프론트는 "검증 불가"로 표시).
  */
-export interface Load {
+export interface LoadFigures {
   available_minutes: number | null;
-  availability_source: AvailabilitySource | null;
-  availability_confirmed: boolean | null;
   usable_minutes: number | null;
   remaining_minutes: number;
   overload_minutes: number | null;
   over_available_minutes: number | null;
   load_status: LoadStatus | null;
   feasible: boolean | null;
+}
+
+/** GET /load */
+export interface Load extends LoadFigures {
+  availability_source: AvailabilitySource | null;
+  availability_confirmed: boolean | null;
+}
+
+/* ───────── 재계획 조정안 ───────── */
+
+export type ProposalStatus = "pending" | "approved" | "rejected" | "reverted";
+
+/** 조정안 액션 (open-decisions #7 확정: postpone · set_minutes · assign_week) */
+export type ProposalChange =
+  | { task_id: number; action: "postpone" }
+  | { task_id: number; action: "set_minutes"; new_est_minutes: number }
+  | { task_id: number; action: "assign_week"; week_start: string };
+
+/** POST /proposals 요청 (B2가 만든다) */
+export interface ProposalCreate {
+  /** 영향을 계산할 주. 생략하면 이번 주 */
+  week_start?: string;
+  reason: string;
+  changes: ProposalChange[];
+}
+
+/** GET /proposals/{id} — 조정안 카드(replan_card) 데이터 */
+export interface Proposal {
+  id: number;
+  status: ProposalStatus;
+  week_start: string;
+  base_plan_version: number;
+  reason: string;
+  changes: ProposalChange[];
+  /** 서버가 계산한 예상 영향. 화면에서 다시 계산하지 않는다 (가이드 §8) */
+  impact: { current: LoadFigures; after_proposal: LoadFigures };
+}
+
+/** POST /proposals/{id}/approve · reject · revert 응답 */
+export interface ProposalDecision {
+  id: number;
+  status: ProposalStatus;
+}
+
+/** GET /proposals/{id}/logs 항목. kind: 승인 반영(apply) / 되돌리기(revert) */
+export interface ChangeLog {
+  id: number;
+  proposal_id: number;
+  kind: "apply" | "revert";
+  task_id: number | null;
+  field: string;
+  before: unknown;
+  after: unknown;
+  created_at: string;
 }
 
 /* ───────── 보상(도토리) ───────── */

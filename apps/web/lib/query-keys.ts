@@ -14,6 +14,11 @@ export const queryKeys = {
     progress: (id: number) => ["tasks", "progress", id] as const,
   },
   rewards: ["rewards"] as const,
+  proposals: {
+    all: ["proposals"] as const,
+    detail: (id: number) => ["proposals", id] as const,
+    logs: (id: number) => ["proposals", id, "logs"] as const,
+  },
   load: {
     all: ["load"] as const,
     week: (week: string = "current") => ["load", week] as const,

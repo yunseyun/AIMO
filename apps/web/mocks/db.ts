@@ -1,5 +1,5 @@
 import { addDays, thisWeekStart } from "@/lib/week";
-import type { Goal, RewardTransaction, Semester, Task } from "@/types/api";
+import type { ChangeLog, Goal, Proposal, RewardTransaction, Semester, Task } from "@/types/api";
 
 /*
  * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
@@ -35,6 +35,13 @@ interface MockDb {
   nextEventId: number;
   /** 실패 확인용: 여기 있는 작업은 다음 실행 기록 한 번이 네트워크 오류로 실패한다. */
   failOnce: Set<number>;
+  /**
+   * 사용자 계획 버전 (User.plan_version). 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 올린다.
+   * 조정안 승인·되돌리기의 409 판정에 쓴다.
+   */
+  planVersion: number;
+  proposals: (Proposal & { approved_plan_version: number | null })[];
+  changeLogs: ChangeLog[];
   /** 도토리 원장 (GET /rewards 초안). 지난주까지 모은 값으로 시작한다. */
   rewards: { balance: number; taskMinutesTotal: number; history: RewardTransaction[]; nextTxId: number };
 }
@@ -87,6 +94,9 @@ function seed(): MockDb {
     events: [],
     nextEventId: 1,
     failOnce: new Set(),
+    planVersion: 7,
+    proposals: [],
+    changeLogs: [],
     // 지난주: 작업 285분(도토리 9개, 다음 도토리까지 15분) + 주간 회고 3개 = 12개
     rewards: {
       balance: 12,
