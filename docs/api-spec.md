@@ -14,13 +14,13 @@ Swagger: `{API_URL}/docs`
 - **주 기준(초안)** — `week_start`는 해당 주의 월요일 날짜다. 주간 조회에서 생략하면 이번 주 월요일을 사용한다. 작업 데이터의 `week_start: null`은 주 미배정이다. 월요일이 아닌 날짜를 `week_start`로 보내면 `422`를 반환한다.
 - **생략과 null(초안)** — `PATCH`에서 생략한 필드는 기존 값을 유지한다. 명시적인 `null`은 비우기를 허용한 필드에서만 받는다. 예를 들어 `deadline: null`은 마감 미정이고, `available_minutes: 0`은 가용 시간이 실제로 0분이라는 뜻이다.
 - **성공 응답(초안)** — 단건 조회·수정·승인·거절은 `200`과 JSON 객체, 목록 조회는 `200`과 JSON 배열을 반환한다. 목록이 비어 있으면 `[]`다. 생성은 `201`과 생성 결과를 반환한다. 본문 없는 삭제 성공은 `204`다. 로드맵·부하처럼 여러 값을 묶어 주는 조회는 각 절에 정의한 객체를 반환한다.
-- **오류** — `{"detail":"메시지"}` 형식을 사용한다. 입력 검증 오류(`422`)도 같은 형식이며, 메시지에 문제 필드 위치를 함께 적는다(예: `{"detail":"입력 값이 올바르지 않습니다. (tasks.0.week_start: week_start는 월요일 날짜여야 합니다.)"}`). 인증 실패는 `401`, 리소스 없음 또는 다른 사용자 소유는 `404`, 이미 처리한 요청이나 현재 상태와 충돌하는 요청은 `409`, 필드 값·날짜·참조 형식 오류는 `422`다.
+- **오류** — `{"detail":"메시지"}` 형식을 사용한다. 입력 검증 오류(`422`)도 같은 형식이며, 메시지에 문제 필드 위치를 함께 적는다(예: `{"detail":"입력 값이 올바르지 않습니다. (tasks.0.week_start: week_start는 월요일 날짜여야 합니다.)"}`). 인증 실패는 `401`, 리소스 없음 또는 다른 사용자 소유는 `404`, 이미 처리한 요청이나 현재 상태와 충돌하는 요청은 `409`, 필드 값·날짜·참조 형식 오류는 `422`다. 예외로 학기 수정의 범위 충돌 `409`만 `detail`과 함께 영향받는 항목 `affected`를 반환한다([학기 수정](#patch-semestersid-초안) 참고).
 - **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 `POST /goals`를 호출한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적과 이번 주 가용 시간은 실행 기록 API와 `PUT /availability`로 바로 저장하고 [실행 취소]를 제공한다. 조정안에는 작업 재배치만 담는다(`docs/AIMO-S03-policy.md` 9번).
 
 ## 상태 값
 
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
-- `Proposal.status`: `pending` · `approved` · `rejected`
+- `Proposal.status`: `pending` · `approved` · `rejected` · `reverted`(초안, 승인 후 되돌리기)
 - `Memory.kind`: `stated` · `inferred` (초안)
 - `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (상황별 의미와 포즈는 `docs/character-guide.md`)
 
@@ -38,17 +38,18 @@ Swagger: `{API_URL}/docs`
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | GET | `/me` | 현재 사용자 정보 | F | 초안 |
-| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` | F | 초안 |
+| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` `{"detail":"기존 학기와 기간이 겹칩니다."}` | F | 초안 |
 | GET | `/semesters/current` | 현재 학기(종료일이 오늘 이후인 학기 중 시작일이 가장 빠른 학기). 없으면 `404` | F, B2 | 초안 |
+| PATCH | `/semesters/{id}` | 설정 화면에서 학기 수정. `{name?, start_date?, end_date?}` 중 보낸 필드만 수정한다. 아래 [학기 수정](#patch-semestersid-초안) 참고 | F | 초안 |
 
 ### 목표 · 로드맵
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | POST | `/goals` | 사용자가 확정한 학기 목표·월별 마일스톤·가까운 1~2주의 작업을 함께 저장한다. | B2 → B1 | 확정 |
-| GET | `/goals` | 내 목표 목록을 반환한다. | F | 확정 |
+| GET | `/goals` | 내 목표 목록을 반환한다. 보관한 목표는 제외한다. `?archived=true`면 보관한 목표만 반환한다(보관함, 초안). | F | 확정 |
 | GET | `/goals/{id}` | 목표와 소속 학기, 달성 기준을 반환한다. | F | 확정 |
-| GET | `/goals/{id}/roadmap` | 목표, 월별 마일스톤, 각 마일스톤의 작업, 마일스톤 미연결 작업을 반환한다. | F | 확정 |
+| GET | `/goals/{id}/roadmap` | 목표, 월별 마일스톤, 각 마일스톤의 작업, 마일스톤 미연결 작업을 반환한다. 보관한 마일스톤·작업은 제외하고, `?include_archived=true`면 함께 반환한다(초안). | F | 확정 |
 | PATCH | `/goals/{id}` | `{title?, description?, completion_criteria?}` 중 보낸 필드만 수정한다. 목표의 의미나 달성 기준을 바꾸는 수정은 사용자 확인 후 요청한다. 마감·우선순위 변경은 이 경로에서 받지 않는다. | F, B2 | 초안 |
 | POST | `/goals/{id}/milestones` | 월별 결과물을 추가한다. 요청은 `{title, month_index, completion_criteria}`다. | F, B2 | 초안 |
 | PATCH | `/milestones/{id}` | `{title?, month_index?, completion_criteria?}` 중 보낸 필드를 수정한다. 중요한 단계 변경은 사용자 확인 후 요청한다. | F, B2 | 초안 |
@@ -63,7 +64,16 @@ Swagger: `{API_URL}/docs`
 - 없거나 다른 사용자의 목표·마일스톤이면 `404` (`{"detail":"목표를 찾을 수 없습니다."}` / `{"detail":"마일스톤을 찾을 수 없습니다."}`).
 - 달성 확인 요청의 본문은 `{}`다. 이미 달성한 항목을 다시 확인해도 달성 기록과 보상은 중복 생성하지 않는다.
 - 하위 작업을 모두 완료하면 상위 결과물의 완성 여부를 사용자에게 확인한다. 예를 들어 자료 조사 작업이 모두 끝나도 발표 자료 자체가 완성됐는지는 별도로 확인한다.
-- 목표·마일스톤·작업의 삭제·복원은 하위 항목 보관 범위를 함께 결정해야 한다. 이 표의 개별 편집 경로는 생성·조회·수정·달성 확인까지를 정의한다.
+- 목표·마일스톤·작업은 바로 지우지 않고 **보관(archive)** 한 뒤 복원할 수 있게 한다. 경로와 하위 항목 범위는 아래 [보관·복원](#목표마일스톤작업-보관복원-초안) 초안을 따른다.
+
+| 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
+| --- | --- | --- | --- | --- |
+| POST | `/goals/{id}/archive` | 목표와 하위 마일스톤·작업을 함께 보관한다. | F | 초안 |
+| POST | `/goals/{id}/restore` | 보관한 목표와 함께 보관된 하위 항목을 복원한다. | F | 초안 |
+| POST | `/milestones/{id}/archive` | 마일스톤과 소속 작업을 함께 보관한다. | F | 초안 |
+| POST | `/milestones/{id}/restore` | 보관한 마일스톤과 함께 보관된 작업을 복원한다. | F | 초안 |
+| POST | `/tasks/{id}/archive` | 작업 한 건을 보관한다. | F, B2 | 초안 |
+| POST | `/tasks/{id}/restore` | 보관한 작업을 복원한다. | F, B2 | 초안 |
 
 ### 작업 · 실행 기록
 
@@ -99,6 +109,7 @@ Swagger: `{API_URL}/docs`
 | POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정 |
 | POST | `/proposals/{id}/reject` | 거절 | F | 확정 |
 | GET | `/proposals/{id}/logs` | 변경 이력 조회 | F | 확정 |
+| POST | `/proposals/{id}/revert` | [재계획 되돌리기]. 승인 이후 계획이 바뀌지 않았을 때만 변경 전 작업 값을 복원한다. 아래 [재계획 되돌리기](#post-proposalsidrevert-초안) 참고 | F | 초안 |
 
 ### 채팅 · 대화
 
@@ -107,6 +118,7 @@ Swagger: `{API_URL}/docs`
 | POST | `/chat` | 사용자 메시지를 보내고 답변과 UI 블록을 받는다. 기본 응답은 JSON이며 스트리밍은 선택 방식이다. | F → B2 | 초안 |
 | GET | `/conversations` | 대화 목록 | F | 초안 |
 | GET | `/conversations/{id}/messages` | 대화 기록 | F | 초안 |
+| DELETE | `/conversations/{id}` | 대화와 소속 메시지를 삭제한다. 아래 [대화 삭제](#delete-conversationsid-초안) 참고 | F | 초안 |
 
 ### 기억
 
@@ -356,7 +368,7 @@ Swagger: `{API_URL}/docs`
 - `postpone`은 작업을 `postponed`로 바꾸고 `week_start`를 `null`(미배정)로 만든다. 진행률과 실행 이력은 보존한다. 다음 주 재배정은 같은 작업에 새 `week_start`를 기록하며, 진행률 0%면 `todo`, 1~99%면 `partial`로 돌아간다.
 - `base_plan_version`은 조정안을 만들 때의 사용자 계획 버전이다. 서버는 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 버전을 올린다.
 - `pending` 동안 작업 배정은 기존 값이다(가용 시간 240분은 이미 기록됨). 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 작업 배정만 유지되고, 가용 시간 240분과 `needs_adjustment` 상태는 남는다. 가용 시간을 되돌리려면 별도로 `POST /availability/2026-11-23/undo`를 호출한다.
-- 마감·우선순위·범위 변경과 승인 후 되돌리기는 확장 항목이다. 현재 두 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다.
+- 마감·우선순위·범위 변경은 확장 항목이다. 현재 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다. 승인 후 되돌리기는 아래 [재계획 되돌리기](#post-proposalsidrevert-초안) 초안을 따른다.
 - 요청: `reason`(필수), `changes`(1개 이상, 적은 순서대로 적용), `week_start`(영향을 계산할 주, 생략 시 이번 주). 같은 작업에 여러 액션을 넣을 수 있다(예: `postpone` 후 `assign_week`). 액션에 필요 없는 필드나 정의되지 않은 필드를 보내면 `422`다.
 - 대상 작업이 없거나 다른 사용자 소유면 `404`, `done`·`skipped` 작업이면 `409` `{"detail":"완료했거나 건너뛴 작업은 조정할 수 없습니다."}`.
 - `impact.after_proposal`은 승인 시와 같은 규칙으로 변경을 적용한 사본으로 계산한다. 다른 주에서 이 주로 옮겨 오는 작업도 반영한다.
@@ -373,14 +385,73 @@ Swagger: `{API_URL}/docs`
 - 버전이 다르면 `409`와 `{"detail":"계획이 바뀌어 새 조정안이 필요해요."}`를 반환한다. B2는 최신 값으로 새 조정안을 만든다.
 - 같은 승인(또는 거절)을 다시 보내면 최초 처리 결과를 `200`으로 반환한다. 이미 거절한 조정안을 승인하거나 그 반대를 요청하면 `409`와 `{"detail":"이미 처리한 조정안입니다."}`다.
 
-승인 후 `GET /proposals/12/logs` 응답 예시(`200`)
+승인 후 `GET /proposals/12/logs` 응답 예시(`200`). `kind`는 승인 반영이면 `apply`, 되돌리기면 `revert`다.
 
 ```json
 [
-  {"id":1,"proposal_id":12,"task_id":4,"field":"status","before":"todo","after":"postponed"},
-  {"id":2,"proposal_id":12,"task_id":4,"field":"week_start","before":"2026-11-23","after":null}
+  {"id":1,"proposal_id":12,"kind":"apply","task_id":4,"field":"status","before":"todo","after":"postponed","created_at":"2026-11-23T05:30:00Z"},
+  {"id":2,"proposal_id":12,"kind":"apply","task_id":4,"field":"week_start","before":"2026-11-23","after":null,"created_at":"2026-11-23T05:30:00Z"}
 ]
 ```
+
+### POST /proposals/{id}/revert (초안)
+
+승인한 조정안을 [재계획 되돌리기]로 원래대로 돌린다(`docs/AIMO-S03-policy.md` 12번). 요청 본문은 `{}`다.
+
+| 조정안 상태 | 조건 | 결과 |
+| --- | --- | --- |
+| `approved` | 현재 계획 버전 = 승인 직후 버전 | `200` `{"id":12,"status":"reverted"}`. 변경 전 작업 값 복원, 계획 버전 증가, 되돌리기 이력 추가를 한 트랜잭션으로 처리한다 |
+| `approved` | 승인 이후 진행률·배정·가용 시간 등이 바뀌어 버전이 다름 | `409` `{"detail":"승인 이후 계획이 바뀌어 되돌릴 수 없어요. 최신 계획을 확인해 주세요."}`. 아무것도 바꾸지 않는다 |
+| `reverted` | 같은 요청 재전송 | 최초 처리 결과를 `200`으로 반환한다 |
+| `pending` · `rejected` | — | `409` `{"detail":"승인된 조정안만 되돌릴 수 있어요."}` |
+
+- 서버는 승인할 때 승인 직후의 `plan_version`을 조정안의 `approved_plan_version`에 저장하고, 되돌리기 요청 시 현재 버전과 비교한다.
+- 되돌리기 이력은 같은 `proposal_id`로 `kind: "revert"`를 붙여 남기고, `before`/`after`는 승인 이력과 반대로 기록한다. 위 예시를 되돌리면 다음 이력이 추가된다.
+
+```json
+[
+  {"id":3,"proposal_id":12,"kind":"revert","task_id":4,"field":"status","before":"postponed","after":"todo","created_at":"2026-11-23T05:40:00Z"},
+  {"id":4,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":null,"after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"}
+]
+```
+
+- 프론트는 ReplanCard의 승인 결과 영역에 [되돌리기]를 표시하고, `409`면 버튼을 비활성화한 뒤 최신 계획을 다시 조회한다.
+
+### 목표·마일스톤·작업 보관·복원 (초안)
+
+- 보관은 데이터를 지우지 않고 숨기는 동작이다. 보관한 항목은 목록·로드맵·주간 작업·부하 계산에서 제외하고, 실행 기록과 변경 이력은 보존한다.
+- 상위 항목을 보관하면 하위 항목도 함께 보관하고, 복원하면 **그때 함께 보관된** 하위 항목만 복원한다. 이전에 따로 보관한 작업은 그대로 둔다.
+- 하위 항목에 미치는 영향(마일스톤 수, 작업 수, 이번 주 작업 포함 여부)을 먼저 보여주고 사용자 확인 후 요청한다.
+- 이번 주에 배정된 작업이 보관·복원되면 부하가 바뀌므로 계획 버전을 올린다.
+- 요청 본문은 `{}`이고 성공하면 `200`과 해당 리소스를 반환한다. 이미 보관한 항목을 다시 보관하거나 보관하지 않은 항목을 복원하면 현재 상태를 `200`으로 반환한다.
+- 목표·마일스톤·작업 응답에는 `archived_at`(보관하지 않았으면 `null`)이 들어간다. 서버는 함께 보관한 묶음을 `archive_group_id`로 저장해, 복원할 때 같은 묶음만 되살린다. `archive_group_id`는 응답에 노출하지 않는다.
+- 보관함 조회(MVP): 보관한 목표는 `GET /goals?archived=true`, 보관한 마일스톤·작업은 `GET /goals/{id}/roadmap?include_archived=true`로 본다.
+- 이미 지급한 도토리는 회수하지 않는다. 보관은 완료 취소가 아니기 때문이다. 복원해도 `RewardTarget` 유니크 제약으로 다시 지급되지 않는다.
+- 보관한 작업에 실행 기록(`POST /tasks/{id}/progress`)을 보내거나, 보관한 작업을 대상으로 조정안을 생성·승인하면 `409` `{"detail":"보관한 작업이에요. 먼저 복원해 주세요."}`를 반환한다.
+
+### DELETE /conversations/{id} (초안)
+
+- 대화와 소속 메시지를 삭제하고 `204`를 반환한다. 없거나 다른 사용자 소유면 `404`다.
+- 기억 정책(`docs/service-policy.md`, open-decisions 11번)에 따라 원본 대화 삭제와 기억 삭제는 별도 동작이다. 대화를 지워도 저장된 기억은 남고, 그 대화를 가리키던 근거 참조(`evidence`)만 제거한다.
+- 삭제한 대화의 메시지가 가리키던 `pending` 조정안은 `rejected`로 바꾼다. 승인 카드가 대화 안에만 있어 삭제 후에는 사용자가 다시 볼 곳이 없기 때문이다. 거절과 같으므로 작업 배정은 그대로이고, 이미 기록한 가용 시간도 남는다.
+- 이미 반영한 목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
+- 프론트는 삭제 전에 "대화 내용만 지워지고 계획과 기억은 남아요"를 안내하고, 확인하지 않은 조정안이 있으면 "아직 확인하지 않은 조정안은 거절돼요"를 함께 알린다.
+
+### PATCH /semesters/{id} (초안)
+
+- `{name?, start_date?, end_date?}` 중 보낸 필드만 수정하고 `200`과 학기 객체를 반환한다.
+- 수정 후 종료일이 시작일보다 빠르면 `422`다.
+- 수정 후 기간이 다른 학기와 하루라도 겹치면 `POST /semesters`와 같이 `409` `{"detail":"기존 학기와 기간이 겹칩니다."}`다. 수정 중인 학기 자신은 비교에서 제외하고, 바로 이어지는 학기는 허용한다.
+- 학기 기간을 줄여 기존 작업이 범위를 벗어나면 저장하지 않고 `409`와 영향받는 항목을 반환한다(`docs/AIMO-S03-policy.md` 3번 — 영향을 먼저 보여주고 조정 제안). 오류 형식의 예외로 `affected`가 추가된다.
+
+```json
+{"detail":"학기 범위를 벗어나는 계획이 있어요. 먼저 조정해 주세요.","affected":{"milestone_ids":[3],"task_ids":[7,8]}}
+```
+
+- 범위를 벗어난 기준은 작업의 주(`week_start` 월요일부터 일요일까지)가 새 학기 기간과 하루도 겹치지 않는 경우다. 학기가 수요일에 시작해도 그 주 월요일이 `week_start`인 작업은 벗어난 것으로 보지 않는다.
+- `week_start`가 `null`인 주 미배정 작업은 판정에서 제외한다.
+- `milestone_ids`는 범위를 벗어난 작업이 속한 마일스톤이다. `month_index`는 날짜가 아니라 목표 안의 상대 순서이므로 마일스톤 자체는 기간을 판정하지 않는다.
+- 목표 `deadline`이 학기 종료일 이후여도 막지 않는다. 학기 종료일을 마감으로 자동 적용하지 않는 원칙(`docs/data-model.md` Goal)과 맞춘다.
 
 ## POST /chat 응답 계약(초안)
 
