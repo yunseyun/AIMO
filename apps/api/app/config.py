@@ -10,6 +10,14 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     enable_dev_routes: bool = False
 
+    # Supabase 인증. SUPABASE_URL은 JWKS(비대칭 서명 키) 조회와 발급자(iss) 검증에,
+    # SUPABASE_JWT_SECRET은 HS256(레거시 공유 시크릿) 서명 검증에 쓴다.
+    supabase_url: str = ""
+    supabase_jwt_secret: str = ""
+
+    # 주간 부하 계산의 여유 비율(%). 배정 한도 = floor(가용 분 × (1 − 비율/100)). MVP 확정값 20 (S-03 8번)
+    planning_buffer_percent: int = 20
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

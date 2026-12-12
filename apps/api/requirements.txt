@@ -1,11 +1,14 @@
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 sqlalchemy[asyncio]==2.1.9
+alembic==1.20.1
 pydantic==2.14.4
 pydantic-settings==2.16.3
 # DB 드라이버: 로컬 SQLite(비동기) / Supabase PostgreSQL(psycopg 3, 동기·비동기 공용)
 aiosqlite==0.22.1
 psycopg[binary]==3.3.9
+# 인증: Supabase JWT 검증 (crypto = ES256·RS256 JWKS)
+pyjwt[crypto]==2.15.1
 
 # AI API (B2): 학교 제공 BAZE API Gateway, OpenAI 호환 SDK
 openai==3.60.0

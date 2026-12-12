@@ -48,7 +48,9 @@
 
 - 설계안: 새 목표를 확정할 때 서비스 백엔드가 사용자의 현재 학기를 확인해 `Goal.semester_id`를 저장한다. 기존 `POST /goals` 요청 형식은 유지한다.
 - 현재 학기가 없거나 하나로 특정되지 않으면 목표를 저장하기 전에 학기 설정 또는 선택을 요청한다.
+- 현재 학기는 종료일이 오늘(한국 날짜) 이후인 학기 중 시작일이 가장 빠른 학기다. 같은 사용자의 학기는 기간이 겹치지 않게 저장하므로(생성·수정 시 `409`) 현재 학기는 항상 하나로 정해진다.
 - 작업의 `milestone_id`가 있으면 해당 마일스톤의 `goal_id`와 작업의 `goal_id`가 같아야 한다.
+- 보관(초안): Goal·Milestone·Task에 `archived_at`(nullable)과 `archive_group_id`(nullable)를 둔다. 상위 항목을 보관하면 하위 항목에 같은 `archive_group_id`를 기록하고, 복원할 때 같은 묶음만 되살린다. 보관해도 지급한 도토리는 회수하지 않는다(`docs/api-spec.md` 보관·복원).
 - 목표 생성 요청의 `milestone_index`는 같은 요청 안에서 마일스톤을 찾기 위한 배열 인덱스다. 저장 후에는 실제 `milestone_id`로 연결한다.
 
 ### 3.2 계획을 세우는 기간
@@ -69,7 +71,7 @@
 
 - 그 주에 `WeeklyAvailability` 행이 없으면 지난주 확정값(`source=last_week`), 그것도 없으면 기본 패턴 합계(`source=pattern`)로 `confirmed=false` 행을 만든다. 둘 다 없는 첫 사용 상태만 가용 시간 미입력이다.
 - [좋아]는 같은 행을 `confirmed=true`로, [바꿀래]는 새 값과 `source=user`로, 대화로 바뀐 값은 `source=chat`으로 즉시 갱신한다. 기본 패턴은 바꾸지 않는다.
-- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다.
+- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다. 구현: `AvailabilityChange(user_id, week_start, kind = set/confirm/undo, before_minutes·source·confirmed, after_*, undone_by_id)`. `before_*`가 `null`이면 변경 전 행이 없었다는 뜻이다.
 - 여유 비율은 서버 설정값 하나(MVP 20%)로 관리하며 행에 저장하지 않는다.
 - 주간 부하 계산은 조회한 `week_start`에 배정된 `todo`·`partial` 작업만 대상으로 한다.
 - 학생이 수업·근로를 제외하고 입력한 가용 시간에서는 고정 일정 시간을 다시 차감하지 않는다.
@@ -86,6 +88,7 @@
 - `partial`의 `percent`는 1~99 정수가 필수다. 누락되거나 범위를 벗어나면 저장하지 않는다.
 - `percent`는 해당 보고 시점의 전체 진행률이다. “어제 50%였고 오늘 70%까지 했어”라면 현재 진행률은 70%다.
 - `reason`에는 사용자가 직접 말한 사유만 저장한다. 대상 작업이나 비율이 불분명하면 AI는 필요한 값을 확인한다.
+- 구현: `ProgressEvent`에 `kind`(`record`·`correction`·`undo`)와 이벤트 직전 작업 상태 `prev_status`·`prev_percent`·`prev_week_start`를 저장해 정정·취소 시 복원한다. `status`·`percent`는 이벤트 적용 후 상태다.
 - 설계안: 정정 기록에는 `corrects_event_id`를 둔다. 일반 실행 기록이면 `null`, 정정이면 같은 작업의 원래 이벤트 ID를 저장한다.
 - 예를 들어 “완료가 아니라 절반이었어”라고 정정하면 원래 완료 이벤트를 보존하고 정정 이벤트를 추가한다. 정정 이벤트는 원래 `performed_on`을 유지하고 `recorded_at`만 새로 기록한다. 현재 작업 상태·진행률 갱신, 계획 버전 증가, 해당 시 도토리 회수 거래는 정정 이벤트 저장과 함께 처리한다.
 - `postponed`로 바뀐 작업은 `week_start = null`(미배정)이 된다. 진행률과 이력은 보존하고, 새 주에 다시 배정되면 진행률 0%는 `todo`, 1~99%는 `partial`로 돌아간다.
@@ -94,14 +97,16 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. 가용 시간 변경은 조정안에 담지 않는다. |
-| ChangeLog | `id`, `proposal_id`, `task_id`, `field`, `before`, `after` | 승인으로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
+| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `approved_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. `approved_plan_version`은 승인 직후의 `plan_version`(승인 전 `null`)으로, 되돌리기 가능 여부를 판단한다. 가용 시간 변경은 조정안에 담지 않는다. |
+| ChangeLog | `id`, `proposal_id`, `kind`, `task_id`, `field`, `before`, `after`, `created_at` | 승인(`kind = apply`)이나 되돌리기(`kind = revert`)로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 되돌리기 이력은 같은 `proposal_id`로 `before`/`after`를 반대로 기록한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
 
 - 사용자가 말한 가용 시간은 조정안을 만들기 전에 `WeeklyAvailability`에 즉시 기록한다(4번).
 - 제안을 만들면 `ChangeProposal.status = pending`이다. 이 시점에는 작업 배정을 변경하지 않는다.
 - 승인하면 현재 `plan_version`과 `base_plan_version`을 비교한다. 같으면 작업 변경, `plan_version` 증가, 변경 이력 저장, `approved` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 아무것도 바꾸지 않고 충돌로 응답한다.
 - 거절하면 `rejected`로 전환한다. 이미 기록된 실행 실적과 가용 시간은 유지한다.
-- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경과 승인 후 되돌리기는 API 계약이 정해지면 확장한다.
+- 승인 후 되돌리면(초안) 현재 `plan_version`과 `approved_plan_version`을 비교한다. 같으면 변경 전 값 복원, `plan_version` 증가, `revert` 이력 저장, `reverted` 상태 전환을 한 트랜잭션으로 처리한다. 다르면 거부한다(`docs/api-spec.md` 재계획 되돌리기).
+- 대화를 삭제하면 그 대화가 가리키던 `pending` 조정안은 `rejected`로 전환한다(초안).
+- 지원 액션은 `postpone`, `set_minutes`, `assign_week`다. 마감·우선순위 변경은 API 계약이 정해지면 확장한다.
 
 ## 7. 대화와 메시지
 
