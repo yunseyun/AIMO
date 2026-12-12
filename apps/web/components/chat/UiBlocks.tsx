@@ -1,3 +1,4 @@
+import { ReplanCard } from "@/components/chat/cards/ReplanCard";
 import { TaskCard } from "@/components/chat/cards/TaskCard";
 import type { UiBlock } from "@/types/api";
 
@@ -35,6 +36,8 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
                 showReward={showReward(block.ref.task_id)}
               />
             );
+          case "replan_card":
+            return <ReplanCard key={key} proposalId={block.ref.proposal_id} onAsk={onAsk} chatBusy={chatBusy} />;
           default:
             return <PendingCard key={key} block={block} />;
         }

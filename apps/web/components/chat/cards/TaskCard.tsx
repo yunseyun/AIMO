@@ -3,6 +3,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Check } from "lucide-react";
 import { RewardCard } from "@/components/chat/cards/RewardCard";
+import { btn } from "@/components/common/button-styles";
 import { useTask } from "@/hooks/useTask";
 import { useTaskCheck, type CheckNotice } from "@/hooks/useTaskCheck";
 import { cn } from "@/lib/cn";
@@ -204,12 +205,3 @@ function CardNotice({
     </>
   );
 }
-
-/** 가이드 §4.7 버튼: 완전히 둥글게, 14px */
-const base =
-  "inline-flex items-center justify-center rounded-full px-4 py-[7px] text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50";
-const btn = {
-  primary: cn(base, "bg-violet text-white enabled:hover:bg-violet-deep"),
-  outline: cn(base, "border border-lav bg-card text-violet-deep enabled:hover:bg-lav-soft/45"),
-  ghost: cn(base, "border border-line bg-milk text-ink enabled:hover:border-line-strong"),
-};
