@@ -1,0 +1,23 @@
+"""모든 모델을 import해 Base.metadata에 등록한다 (Alembic autogenerate용)."""
+
+from app.models.availability import (
+    AVAILABILITY_SOURCES,
+    AvailabilityChange,
+    AvailabilityPattern,
+    WeeklyAvailability,
+)
+from app.models.goal import Goal
+from app.models.memory import Memory
+from app.models.milestone import Milestone
+from app.models.progress import ProgressEvent
+from app.models.proposal import PROPOSAL_STATUSES, ChangeLog, ChangeProposal
+from app.models.semester import Semester
+from app.models.task import TASK_STATUSES, Task
+from app.models.user import User
+
+__all__ = [
+    "AVAILABILITY_SOURCES",
+    "AvailabilityChange",
+    "AvailabilityPattern",
+    "WeeklyAvailability",
+    "ChangeLog", "ChangeProposal", "Goal", "Memory", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "Semester", "TASK_STATUSES", "Task", "User"]

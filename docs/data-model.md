@@ -48,8 +48,8 @@
 
 - 설계안: 새 목표를 확정할 때 서비스 백엔드가 사용자의 현재 학기를 확인해 `Goal.semester_id`를 저장한다. 기존 `POST /goals` 요청 형식은 유지한다.
 - 현재 학기가 없거나 하나로 특정되지 않으면 목표를 저장하기 전에 학기 설정 또는 선택을 요청한다.
+- 현재 학기는 종료일이 오늘(한국 날짜) 이후인 학기 중 시작일이 가장 빠른 학기다. 같은 사용자의 학기는 기간이 겹치지 않게 저장하므로(생성·수정 시 `409`) 현재 학기는 항상 하나로 정해진다.
 - 작업의 `milestone_id`가 있으면 해당 마일스톤의 `goal_id`와 작업의 `goal_id`가 같아야 한다.
-- 학기 기간은 같은 사용자의 다른 학기와 겹칠 수 없다.
 - 보관(초안): Goal·Milestone·Task에 `archived_at`(nullable)과 `archive_group_id`(nullable)를 둔다. 상위 항목을 보관하면 하위 항목에 같은 `archive_group_id`를 기록하고, 복원할 때 같은 묶음만 되살린다. 보관해도 지급한 도토리는 회수하지 않는다(`docs/api-spec.md` 보관·복원).
 - 목표 생성 요청의 `milestone_index`는 같은 요청 안에서 마일스톤을 찾기 위한 배열 인덱스다. 저장 후에는 실제 `milestone_id`로 연결한다.
 
@@ -71,7 +71,7 @@
 
 - 그 주에 `WeeklyAvailability` 행이 없으면 지난주 확정값(`source=last_week`), 그것도 없으면 기본 패턴 합계(`source=pattern`)로 `confirmed=false` 행을 만든다. 둘 다 없는 첫 사용 상태만 가용 시간 미입력이다.
 - [좋아]는 같은 행을 `confirmed=true`로, [바꿀래]는 새 값과 `source=user`로, 대화로 바뀐 값은 `source=chat`으로 즉시 갱신한다. 기본 패턴은 바꾸지 않는다.
-- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다.
+- 가용 시간 변경은 [실행 취소]할 수 있도록 변경 전 값·출처·확인 상태를 이력으로 남긴다. 구현: `AvailabilityChange(user_id, week_start, kind = set/confirm/undo, before_minutes·source·confirmed, after_*, undone_by_id)`. `before_*`가 `null`이면 변경 전 행이 없었다는 뜻이다.
 - 여유 비율은 서버 설정값 하나(MVP 20%)로 관리하며 행에 저장하지 않는다.
 - 주간 부하 계산은 조회한 `week_start`에 배정된 `todo`·`partial` 작업만 대상으로 한다.
 - 학생이 수업·근로를 제외하고 입력한 가용 시간에서는 고정 일정 시간을 다시 차감하지 않는다.
@@ -88,6 +88,7 @@
 - `partial`의 `percent`는 1~99 정수가 필수다. 누락되거나 범위를 벗어나면 저장하지 않는다.
 - `percent`는 해당 보고 시점의 전체 진행률이다. “어제 50%였고 오늘 70%까지 했어”라면 현재 진행률은 70%다.
 - `reason`에는 사용자가 직접 말한 사유만 저장한다. 대상 작업이나 비율이 불분명하면 AI는 필요한 값을 확인한다.
+- 구현: `ProgressEvent`에 `kind`(`record`·`correction`·`undo`)와 이벤트 직전 작업 상태 `prev_status`·`prev_percent`·`prev_week_start`를 저장해 정정·취소 시 복원한다. `status`·`percent`는 이벤트 적용 후 상태다.
 - 설계안: 정정 기록에는 `corrects_event_id`를 둔다. 일반 실행 기록이면 `null`, 정정이면 같은 작업의 원래 이벤트 ID를 저장한다.
 - 예를 들어 “완료가 아니라 절반이었어”라고 정정하면 원래 완료 이벤트를 보존하고 정정 이벤트를 추가한다. 정정 이벤트는 원래 `performed_on`을 유지하고 `recorded_at`만 새로 기록한다. 현재 작업 상태·진행률 갱신, 계획 버전 증가, 해당 시 도토리 회수 거래는 정정 이벤트 저장과 함께 처리한다.
 - `postponed`로 바뀐 작업은 `week_start = null`(미배정)이 된다. 진행률과 이력은 보존하고, 새 주에 다시 배정되면 진행률 0%는 `todo`, 1~99%는 `partial`로 돌아간다.

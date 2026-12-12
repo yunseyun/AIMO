@@ -11,8 +11,16 @@ Frontend (Next.js) ──HTTPS──▶ Backend API (FastAPI)
                                 ├─ repositories : DB 조회·저장, 세션·user_id를 받아 사용 (B1)
                                 └─ models    : SQLAlchemy ─▶ PostgreSQL (Supabase)
 Auth: Supabase 인증 (프론트 로그인 → JWT → FastAPI가 검증)
-LLM : OpenAI Responses API + Function Calling
+LLM : BAZE API Gateway (학교 제공 AI API)
+      └─ OpenAI Python SDK + Responses API
+         ├─ real : 실제 AI 모델 호출
+         └─ mock : 테스트용 응답 반환
 ```
+
+- 학교에서 제공하는 BAZE API Gateway를 사용하며, OpenAI 호환 SDK를 통해 모델을 호출한다.
+- AI 호출은 `app/agents/llm_provider.py`의 `generate_response()`를 공통 진입점으로 사용한다.
+- B2-01에서는 GPT-5.2 모델의 기본 텍스트 응답, 오류 처리, Mock 실행 모드 및 자동화 테스트를 검증하였다.
+- Function Calling, Structured Outputs 및 스트리밍 응답은 후속 개발 단계에서 검증한다.
 
 - 처음부터 멀티 에이전트를 만들지 않는다. **하나의 에이전트가 실제 데이터를 정확히 조회·수정**하는 구조를 먼저 완성한다. 워크플로가 복잡해지면 LangGraph를 검토한다.
 - 하나의 FastAPI 앱 안에서 모듈별로 분리하고, 필요해질 때만 별도 서버/작업 큐로 분리한다.
@@ -57,6 +65,8 @@ AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 
 ## 인증
 
 - 로그인은 Supabase 인증을 사용한다. 프론트가 받은 JWT를 `Authorization: Bearer <token>`으로 보내고, FastAPI의 `deps.get_current_user_id`가 검증해 `user_id`를 돌려준다.
+  - 검증 항목: 서명(토큰 헤더의 `alg`가 HS256이면 `SUPABASE_JWT_SECRET`, ES256·RS256이면 JWKS), `exp`, `aud = authenticated`, `iss = {SUPABASE_URL}/auth/v1`, `sub`(UUID). 하나라도 실패하면 `401`.
+  - 인증에 성공한 사용자의 `User` 행이 없으면 첫 요청에서 만든다(`user_service.ensure_user`).
 - 모든 서비스 함수는 `user_id`를 인자로 받고, 소유권을 검사한다. 다른 사용자 데이터는 404.
 - 외부 캘린더 등 외부 서비스 변경은 연결 권한과 변경별 확인이 필요하다.
 
@@ -67,8 +77,21 @@ AI가 React 코드나 HTML을 자유 생성하지 않는다. AI는 필요한 UI 
 | `DATABASE_URL` | 기본 `sqlite:///./aimo.db`. 운영은 Supabase `postgresql://...` (직접 연결이 안 되면 Session pooler 주소) | 확정 |
 | `CORS_ORIGINS` | 기본 `*`. 배포 시 Vercel 도메인으로 제한 (쉼표 구분) | 확정 |
 | `ENABLE_DEV_ROUTES` | `/dev/*` 활성화. **운영에서는 반드시 `false`** | 확정 |
-| `SUPABASE_URL`, `SUPABASE_JWT_SECRET` | JWT 검증용 | 초안 (인증 구현 시 추가) |
-| `OPENAI_API_KEY`, `OPENAI_MODEL` | AI 호출 | 초안 (AI 연동 시 추가) |
+| `PLANNING_BUFFER_PERCENT` | 주간 부하 계산 여유 비율(%). 배정 한도 = `floor(가용 분 × (1 − 비율/100))`. 기본 `20` | 확정 |
+| `SUPABASE_URL` | Supabase 프로젝트 주소(`https://<ref>.supabase.co`). 비대칭 서명 키(ES256·RS256) 토큰의 공개 키를 `/auth/v1/.well-known/jwks.json`에서 조회하고, 발급자(`iss`)를 검증한다 | 확정 |
+| `SUPABASE_JWT_SECRET` | 레거시 공유 시크릿(HS256)으로 서명한 토큰 검증용. 프로젝트가 비대칭 서명 키만 쓰면 비워 둔다 | 확정 |
+| `OPENAI_API_KEY` | 학교 제공 BAZE API 인증키. 서버 환경 변수로 관리하며 Git에 커밋하지 않는다. | 반영 |
+| `OPENAI_BASE_URL` | BAZE API Gateway 주소 (`https://api.baze.co/v1/gateway`) | 반영 |
+| `OPENAI_MODEL` | 호출할 AI 모델 ID. 초기 연결 테스트는 `gpt-5.2` 사용 | 반영 (최종 모델 미확정) |
+| `AI_MODE` | AI 실행 모드 (`mock`, `real`). 미설정 또는 빈 값일 경우 `mock`을 사용하며, `real` 설정 시에만 실제 API를 호출한다. 그 외 값은 오류로 처리한다. | 반영 |
+
+### AI 실행 모드
+
+- `mock`: 실제 AI API를 호출하지 않고 사전에 정의된 테스트용 응답을 반환한다.
+- `real`: 학교 제공 BAZE API를 호출하여 실제 AI 응답을 반환한다.
+- 개발 및 테스트 중 불필요한 API 호출과 크레딧 소모를 방지하기 위해 기본값은 `mock`으로 설정한다.
+- AI 관련 기능은 `app/agents/llm_provider.py`의 `generate_response()`를 공통 호출 진입점으로 사용한다.
+- 자동화 테스트에서는 실제 외부 API 호출을 차단한다.
 
 ## 배포
 
