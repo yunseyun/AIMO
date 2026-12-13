@@ -1,5 +1,5 @@
 import { addDays, thisWeekStart } from "@/lib/week";
-import type { ChangeLog, Goal, Proposal, RewardTransaction, Semester, Task } from "@/types/api";
+import type { ChangeLog, Goal, Milestone, Proposal, RewardTransaction, Semester, Task } from "@/types/api";
 
 /*
  * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
@@ -28,6 +28,7 @@ interface MockDb {
   /** 현재 학기. null이면 GET /semesters/current가 404 */
   semester: Semester | null;
   goals: Goal[];
+  milestones: Milestone[];
   tasks: Task[];
   /** 주별 가용 시간. 없으면 GET /load가 "검증 불가"(null)를 돌려준다. */
   availability: Record<string, { minutes: number; source: "user" | "chat" | "last_week" | "pattern"; confirmed: boolean }>;
@@ -76,6 +77,14 @@ function seed(): MockDb {
       status: "active",
     },
   ];
+  // 목표 1: 기획(진행 중) → 데모 → 발표 준비. 목표 2: 첫 단계 완료, 작업은 마일스톤 미연결(로드맵의 "단계 밖 작업" 확인용)
+  const milestones: Milestone[] = [
+    { id: 10, goal_id: 1, title: "프로젝트 기획 확정", month_index: 1, completion_criteria: "주제와 핵심 기능 목록 확정", status: "todo" },
+    { id: 11, goal_id: 1, title: "데모 완성", month_index: 2, completion_criteria: "핵심 기능을 직접 시연할 수 있음", status: "todo" },
+    { id: 12, goal_id: 1, title: "소개 자료와 발표 준비", month_index: 3, completion_criteria: "5분 발표 자료와 시연 영상 완성", status: "todo" },
+    { id: 20, goal_id: 2, title: "현재 실력 확인", month_index: 1, completion_criteria: "진단 모의고사 1회 응시", status: "done" },
+    { id: 21, goal_id: 2, title: "LC·RC 약점 보완", month_index: 2, completion_criteria: "파트별 오답 노트 정리", status: "todo" },
+  ];
   const tasks: Task[] = [
     { id: 1, goal_id: 1, milestone_id: 10, title: "주제 후보 3개 정리", est_minutes: 60, done_criteria: "후보 3개와 장단점 메모 작성", week_start: week, status: "todo", progress_percent: 0 },
     { id: 2, goal_id: 1, milestone_id: 10, title: "유사 서비스 조사", est_minutes: 90, done_criteria: "비교표 작성", week_start: week, status: "partial", progress_percent: 50 },
@@ -89,6 +98,7 @@ function seed(): MockDb {
     // 접속한 주가 15주 차인 16주짜리 학기 (목표의 semester_id 2와 같은 학기)
     semester: { id: 2, name: "2026년 2학기", start_date: addDays(week, -14 * 7), end_date: addDays(week, 2 * 7 - 1) },
     goals,
+    milestones,
     tasks,
     availability: { [week]: { minutes: 480, source: "user", confirmed: true } },
     events: [],
@@ -123,6 +133,7 @@ export const MOCK_SCENARIOS = {
   suggested: "지난주 값으로 만든 제안값 → 확인 전",
   progress: "작업 1 완료, 작업 3 30% 진행",
   empty: "이번 주 작업 없음",
+  nogoals: "목표 없음 (첫 사용)",
   fail: "작업마다 첫 체크는 네트워크 오류로 실패",
   nosemester: "설정된 학기 없음 → 헤더에 학기 표시 안 함",
   upcoming: "다음 학기만 있음(개강 전)",
@@ -156,6 +167,11 @@ function applyScenario(db: MockDb, scenario: Scenario | null) {
       set(3, { status: "partial", progress_percent: 30 });
       break;
     case "empty":
+      db.tasks = [];
+      break;
+    case "nogoals":
+      db.goals = [];
+      db.milestones = [];
       db.tasks = [];
       break;
     case "fail":

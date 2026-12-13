@@ -25,7 +25,12 @@ export function TaskRow({ task, onToggle, onUndo, pending, locked, notice }: Tas
   const partial = task.status === "partial";
 
   const meta = [`예상 ${formatMinutes(task.est_minutes)}`];
-  if (partial) meta.push(`${task.progress_percent}% 진행`);
+  if (partial || ((task.status === "postponed" || task.status === "skipped") && task.progress_percent > 0)) {
+    meta.push(`${task.progress_percent}% 진행`);
+  }
+  // 로드맵에서는 미룬·건너뛴 작업도 같은 목록에 나온다 (레일은 따로 모아 보여준다)
+  if (task.status === "postponed") meta.push("미룸");
+  if (task.status === "skipped") meta.push("건너뜀");
 
   return (
     <li className="flex gap-3 border-b border-line py-3 last:border-b-0">

@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, LoadFigures, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -64,6 +64,23 @@ export async function mockGetRewards(): Promise<Rewards> {
 export async function mockGetGoals(): Promise<Goal[]> {
   await mockSleep(200, 400);
   return clone(mockDb().goals);
+}
+
+/** GET /goals/{id}/roadmap */
+export async function mockGetRoadmap(goalId: number): Promise<Roadmap> {
+  await mockSleep(300, 600);
+  const db = mockDb();
+  const goal = db.goals.find((g) => g.id === goalId);
+  if (!goal) throw new ApiError(404, "목표를 찾을 수 없어요.");
+  const goalTasks = db.tasks.filter((t) => t.goal_id === goalId);
+  return clone({
+    goal,
+    milestones: db.milestones
+      .filter((m) => m.goal_id === goalId)
+      .sort((a, b) => a.month_index - b.month_index || a.id - b.id)
+      .map((m) => ({ ...m, tasks: goalTasks.filter((t) => t.milestone_id === m.id) })),
+    unassigned_tasks: goalTasks.filter((t) => t.milestone_id === null),
+  });
 }
 
 /** GET /tasks?week_start=&status=&unassigned= */

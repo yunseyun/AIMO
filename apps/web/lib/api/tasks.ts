@@ -4,18 +4,25 @@ import {
   mockGetGoals,
   mockGetLoad,
   mockGetProgress,
+  mockGetRoadmap,
   mockGetRewards,
   mockGetTask,
   mockGetTasks,
   mockPostProgress,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Goal, Load, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
   if (USE_MOCK) return mockGetGoals();
   return apiFetch<Goal[]>("/goals");
+}
+
+/** GET /goals/{id}/roadmap — 목표·월별 마일스톤·마일스톤별 작업·마일스톤 미연결 작업 (보관한 항목 제외) */
+export function getRoadmap(goalId: number): Promise<Roadmap> {
+  if (USE_MOCK) return mockGetRoadmap(goalId);
+  return apiFetch<Roadmap>(`/goals/${goalId}/roadmap`);
 }
 
 /** GET /tasks — 주별 작업 목록. week_start 생략 시 서버가 이번 주 월요일을 쓴다. */

@@ -129,6 +129,14 @@ function pickReply(message: string): MockReply {
       mascot: { state: task ? "thinking" : "confused" },
     };
   }
+  if (/단계.*(수정|바꾸)/.test(text)) {
+    // 단계 변경도 바로 반영하지 않고 확인을 받는다 (가이드 §4.5 "AI에게 이 단계 수정 요청")
+    return {
+      content: "어떻게 바꾸고 싶은지 알려 주세요. 단계 이름, 완료 기준, 몇 개월 차에 할지 중에서요. 바꾼 안을 먼저 보여드리고, 확인하면 그때 반영할게요.",
+      ui_blocks: [],
+      mascot: { state: "thinking" },
+    };
+  }
   if (/다음 (할 일|작업)|뭐 (하지|할까)/.test(text)) {
     const next = weekTasks().find((t) => t.status === "todo" || t.status === "partial");
     return next

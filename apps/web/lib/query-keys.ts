@@ -12,6 +12,8 @@ export const queryKeys = {
     unassigned: ["tasks", "unassigned"] as const,
     detail: (id: number) => ["tasks", "detail", id] as const,
     progress: (id: number) => ["tasks", "progress", id] as const,
+    /** 로드맵도 작업 목록이라 tasks 아래에 둔다 → 실행 기록·조정안 승인 후 tasks 무효화로 함께 갱신 */
+    roadmap: (goalId: number) => ["tasks", "roadmap", goalId] as const,
   },
   rewards: ["rewards"] as const,
   proposals: {

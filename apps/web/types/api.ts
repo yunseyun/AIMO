@@ -75,11 +75,32 @@ export interface Goal {
   id: number;
   semester_id: number;
   title: string;
-  description: string;
-  completion_criteria: string;
+  description: string | null;
+  completion_criteria: string | null;
   /** null = 마감 미정. 학기 종료일을 자동으로 넣지 않는다. */
   deadline: string | null;
   status: GoalStatus;
+}
+
+export type MilestoneStatus = "todo" | "done" | (string & {});
+
+/** 월별 결과물 (apps/api MilestoneOut) */
+export interface Milestone {
+  id: number;
+  goal_id: number;
+  title: string;
+  /** 목표 안에서 첫 달 = 1. 날짜가 아니라 상대 순서다 */
+  month_index: number;
+  completion_criteria: string | null;
+  status: MilestoneStatus;
+}
+
+/** GET /goals/{id}/roadmap (apps/api RoadmapOut) */
+export interface Roadmap {
+  goal: Goal;
+  milestones: (Milestone & { tasks: Task[] })[];
+  /** milestone_id가 null인 작업. 마일스톤에 연결되고 주만 미배정인 작업은 그 마일스톤의 tasks에 있다 */
+  unassigned_tasks: Task[];
 }
 
 export type TaskStatus = "todo" | "partial" | "done" | "postponed" | "skipped";
