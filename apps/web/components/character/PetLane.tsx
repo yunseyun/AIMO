@@ -3,12 +3,13 @@ import { cn } from "@/lib/cn";
 /**
  * 다람쥐 길. 채팅 머리줄의 "아이모와 대화" 오른쪽에 둔다 (가이드 §6.1의 아래 86px 길을 옮김 — 채팅·패널 세로 폭 확보).
  * 길 왼쪽 끝에 방석(house.png)이 있고, 다람쥐는 평소 방석에서 잔다(sleep). 점선 땅은 방석 오른쪽부터 깐다.
- * 머리줄 높이에 맞춰 포즈 원본을 0.44배로 그린다 (§6.2 모바일 배율).
+ * 머리줄 높이는 그대로 두고, 그림은 머리줄 위로 넘쳐도 된다 (클릭을 막지 않게 pointer-events 끔).
+ * 포즈 원본을 0.44배로 그린다 (§6.2 모바일 배율).
  * 채팅할 때 방석에서 나와 길을 돌아다니는 동작은 다음 단계에서 붙인다.
  */
 export function PetLane({ className }: { className?: string }) {
   return (
-    <div className={cn("relative h-[70px]", className)} aria-hidden="true">
+    <div className={cn("pointer-events-none relative", className)} aria-hidden="true">
       {/* 점선 땅 (lav, 10px 선 / 8px 간격, 투명도 .7). 방석과 겹치지 않게 방석 오른쪽부터 깐다 */}
       <div
         className="absolute right-0 left-[78px] bottom-1.5 h-[2px] opacity-70"

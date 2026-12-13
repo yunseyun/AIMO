@@ -31,9 +31,10 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const nextTask = weekTasks?.find((t) => t.status === "todo" || t.status === "partial");
   const doneChip = nextTask ? `${nextTask.title} 끝냈어` : undefined;
 
+  // 다람쥐가 머리줄 위로 넘쳐 보이도록 카드는 잘라내지 않는다 (대화 목록은 자체 스크롤)
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
-      <div className="flex items-center gap-2 border-b border-line px-4 pt-0.5">
+    <div className="flex h-full flex-col rounded-lg border border-line bg-card">
+      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <h2 className="flex-none text-[15.5px] font-bold">아이모와 대화</h2>
         {USE_MOCK ? (
           <span className="flex-none rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
@@ -43,7 +44,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
         {isPanel ? (
           <span className="flex-none rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
-        <PetLane className="ml-2 min-w-[80px] flex-1" />
+        <PetLane className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch" />
         {!isPanel && !railOpen ? (
           <button
             type="button"

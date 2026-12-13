@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AppHeader semesterLabel={semester.data} acornBalance={rewards.data?.balance} />
       <AppTabs />
 
-      <main className="relative min-h-0 flex-1 overflow-hidden px-3 py-3 desk:px-4 desk:py-4">
+      <main className="relative min-h-0 flex-1 overflow-x-clip px-3 py-3 desk:px-4 desk:py-4">
         <div className="relative h-full">
           {/* 채팅 */}
           <section
