@@ -9,7 +9,15 @@ import type { Load } from "@/types/api";
  * - load_status: within(여유) · using_buffer(경고만) · needs_adjustment(조정 필요)
  * - 가용 시간 모름(null) → "검증 불가"
  */
-export function LoadBox({ load }: { load: Load }) {
+interface LoadBoxProps {
+  load: Load;
+  /** [조정안 보기]: 채팅으로 조정안을 요청한다 (조정안은 B2가 만들고 승인 전에는 아무것도 바꾸지 않는다) */
+  onAdjust: () => void;
+  /** AI 응답을 기다리는 중이라 요청할 수 없음 */
+  adjustDisabled: boolean;
+}
+
+export function LoadBox({ load, onAdjust, adjustDisabled }: LoadBoxProps) {
   const unknown = load.usable_minutes === null || load.available_minutes === null;
   const over = load.load_status === "using_buffer" || load.load_status === "needs_adjustment";
   const ratio = unknown
@@ -19,7 +27,7 @@ export function LoadBox({ load }: { load: Load }) {
       : load.remaining_minutes > 0
         ? 1
         : 0;
-  const note = loadNote(load, unknown);
+  const note = loadNote(load, unknown, { onAdjust, adjustDisabled });
 
   return (
     <section aria-label="이번 주 부하" className="rounded-md bg-milk px-3.5 py-3">
@@ -65,7 +73,11 @@ export function LoadBox({ load }: { load: Load }) {
   );
 }
 
-function loadNote(load: Load, unknown: boolean): { tone: string; body: ReactNode } {
+function loadNote(
+  load: Load,
+  unknown: boolean,
+  { onAdjust, adjustDisabled }: Pick<LoadBoxProps, "onAdjust" | "adjustDisabled">,
+): { tone: string; body: ReactNode } {
   if (unknown) {
     return {
       tone: "text-faint",
@@ -80,10 +92,21 @@ function loadNote(load: Load, unknown: boolean): { tone: string; body: ReactNode
     };
   }
   if (load.load_status === "needs_adjustment") {
-    // TODO(5단계 조정안 카드): "조정안 보기" 버튼을 붙인다.
     return {
       tone: "text-pink-ink",
-      body: `쓸 수 있는 시간을 ${formatMinutes(load.overload_minutes ?? 0)} 넘었어요. 같이 조정해 볼까요?`,
+      body: (
+        <>
+          쓸 수 있는 시간을 {formatMinutes(load.overload_minutes ?? 0)} 넘었어요 ·{" "}
+          <button
+            type="button"
+            onClick={onAdjust}
+            disabled={adjustDisabled}
+            className="font-bold underline disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            조정안 보기
+          </button>
+        </>
+      ),
     };
   }
   if (load.load_status === "using_buffer") {

@@ -5,6 +5,7 @@ import { ChevronRight, PanelRight } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadBox } from "@/components/rail/LoadBox";
 import { TaskRow } from "@/components/rail/TaskRow";
+import { useChat } from "@/hooks/useChat";
 import { useTaskCheck } from "@/hooks/useTaskCheck";
 import { useWeekPlan } from "@/hooks/useWeekPlan";
 import { useUiStore } from "@/stores/ui-store";
@@ -18,6 +19,7 @@ export function WeeklyRail() {
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const plan = useWeekPlan();
   const check = useTaskCheck();
+  const chat = useChat();
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
@@ -49,7 +51,13 @@ export function WeeklyRail() {
           </div>
         ) : (
           <>
-            {plan.load ? <LoadBox load={plan.load} /> : null}
+            {plan.load ? (
+              <LoadBox
+                load={plan.load}
+                onAdjust={() => chat.send("계획 조정해 줘")}
+                adjustDisabled={chat.isWaiting}
+              />
+            ) : null}
 
             {plan.groups.length === 0 ? (
               <EmptyState title="이번 주 작업이 아직 없어요" hint="목표를 정하면 이번 주에 할 일이 여기에 모여요." />
