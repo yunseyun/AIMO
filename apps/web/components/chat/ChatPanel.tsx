@@ -44,7 +44,11 @@ export function ChatPanel({ view }: ChatPanelProps) {
         {isPanel ? (
           <span className="flex-none rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
-        <PetLane className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch" />
+        <PetLane
+          className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch"
+          activityKey={`${messages.length}:${draft}`}
+          thinking={isWaiting}
+        />
         {!isPanel && !railOpen ? (
           <button
             type="button"

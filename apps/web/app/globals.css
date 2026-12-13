@@ -134,6 +134,21 @@ h3 {
   animation: acorn-pop 0.5s var(--ease-aimo);
 }
 
+/* 다람쥐 걷기: 위아래 3px + 1.5도 흔들림. 걷기 0.42s, 달리기 0.26s 주기 (§6.2) */
+@keyframes pet-bob {
+  50% {
+    transform: translateY(-3px) rotate(1.5deg);
+  }
+}
+
+@utility animate-pet-walk {
+  animation: pet-bob 0.42s ease-in-out infinite;
+}
+
+@utility animate-pet-run {
+  animation: pet-bob 0.26s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
