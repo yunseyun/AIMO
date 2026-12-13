@@ -1,8 +1,13 @@
 
 """AIMO Agent의 Tool Registry."""
 
-from typing import Any
+from typing import Any, Callable
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agents.tools.real_tools import (
+    get_weekly_tasks as real_get_weekly_tasks,
+)
 from app.agents.tools.definitions import (
     ToolDefinition,
     ToolType,
@@ -92,6 +97,24 @@ class ToolRegistry:
 
 
 # ==================================================
+# 공통 주간 작업 조회 도구 정의
+# ==================================================
+
+def _weekly_tasks_tool(
+    handler: Callable[..., dict[str, Any]],
+) -> ToolDefinition:
+
+    return ToolDefinition(
+        name="get_weekly_tasks",
+        description=(
+            "특정 주에 배정된 사용자의 작업 목록을 조회한다."
+        ),
+        tool_type=ToolType.READ,
+        arguments_model=GetWeeklyTasksArguments,
+        handler=handler,
+    )
+
+# ==================================================
 # 2. Mock Registry 생성
 # ==================================================
 
@@ -105,16 +128,8 @@ def create_mock_registry() -> ToolRegistry:
     # ----------------------------------------------
 
     registry.register(
-        ToolDefinition(
-            name="get_weekly_tasks",
-            description=(
-                "특정 주에 배정된 사용자의 작업 목록을 조회한다."
-            ),
-            tool_type=ToolType.READ,
-            arguments_model=GetWeeklyTasksArguments,
-            handler=get_weekly_tasks,
-        )
-    )
+    _weekly_tasks_tool(get_weekly_tasks)
+)
 
     # ----------------------------------------------
     # 주간 가용 시간 변경
@@ -149,6 +164,45 @@ def create_mock_registry() -> ToolRegistry:
             arguments_model=ApplyPlanChangeArguments,
             handler=apply_plan_change,
         )
+    )
+
+    return registry
+
+
+# ==================================================
+# 3. Real Registry 생성
+# ==================================================
+
+def create_real_registry(
+    *,
+    db: AsyncSession,
+    authenticated_user_id: str,
+) -> ToolRegistry:
+    """실제 서비스 백엔드와 연결된 조회 도구를 등록한다."""
+
+    registry = ToolRegistry()
+
+    def weekly_tasks_handler(
+        *,
+        user_id: str,
+        week_start: str,
+    ) -> dict[str, Any]:
+
+        # Registry 생성 시 지정된 사용자와
+        # 도구 실행 사용자가 일치하는지 확인
+        if user_id != authenticated_user_id:
+            raise PermissionError(
+                "사용자 정보가 일치하지 않습니다."
+            )
+
+        return real_get_weekly_tasks(
+            db=db,
+            user_id=authenticated_user_id,
+            week_start=week_start,
+        )
+
+    registry.register(
+        _weekly_tasks_tool(weekly_tasks_handler)
     )
 
     return registry

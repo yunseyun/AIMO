@@ -23,6 +23,7 @@ from app.agents.schemas import (
     ToolCallResponse,
     ToolResult,
 )
+from datetime import date
 
 
 # ==================================================
@@ -350,3 +351,151 @@ def test_client_closed_on_error(
         llm.select("안녕", [])
 
     fake_client.close.assert_called_once()
+
+
+# ==================================================
+# 이전 대화 맥락 전달 테스트
+# ==================================================
+
+def test_select_passes_conversation_history(
+    fake_client,
+):
+
+    fake_client.responses.create.return_value = (
+        make_response(text="알겠어!")
+    )
+
+    history = [
+        {
+            "role": "user",
+            "content": "이번 주에는 팀플이 많아.",
+        },
+        {
+            "role": "assistant",
+            "content": "많이 바쁘겠네.",
+        },
+    ]
+
+    llm = BazeAgentLLM(
+        history=history,
+    )
+
+    llm.select(
+        "그거 고려해서 추천해 줘.",
+        [],
+    )
+
+    kwargs = (
+        fake_client.responses.create
+        .call_args.kwargs
+    )
+
+    messages = kwargs["input"]
+
+    assert messages[0]["role"] == "developer"
+
+    assert messages[1:3] == history
+
+    assert messages[-1] == {
+        "role": "user",
+        "content": "그거 고려해서 추천해 줘.",
+    }
+
+    assert "이전 대화 활용 규칙" in (
+        messages[0]["content"]
+    )
+
+
+def test_summary_passes_conversation_history(
+    fake_client,
+):
+
+    fake_client.responses.create.return_value = (
+        make_response(text="작업을 확인했어.")
+    )
+
+    history = [
+        {
+            "role": "user",
+            "content": "긴 작업은 부담스러워.",
+        },
+        {
+            "role": "assistant",
+            "content": "짧은 작업부터 추천할게.",
+        },
+    ]
+
+    llm = BazeAgentLLM(
+        history=history,
+    )
+
+    results = [
+        ToolResult(
+            call_id="call_001",
+            tool_name="get_weekly_tasks",
+            status="success",
+            data={
+                "total_minutes": 120,
+            },
+        )
+    ]
+
+    llm.summarize(
+        "이번 주 작업 알려줘.",
+        results,
+    )
+
+    kwargs = (
+        fake_client.responses.create
+        .call_args.kwargs
+    )
+
+    messages = kwargs["input"]
+
+    assert messages[0]["role"] == "developer"
+
+    assert messages[1:3] == history
+
+    payload = json.loads(
+        messages[-1]["content"]
+    )
+
+    assert payload["user_message"] == (
+        "이번 주 작업 알려줘."
+    )
+
+    assert payload["tool_results"][0][
+        "data"
+    ]["total_minutes"] == 120
+
+
+def test_chat_runtime_prompt_rules(
+    fake_client,
+):
+
+    fake_client.responses.create.return_value = (
+        make_response(text="알겠어.")
+    )
+
+    llm = BazeAgentLLM(
+        reference_date=date(2026, 12, 13),
+    )
+
+    llm.select(
+        "핵심 기능 코딩을 다음 주로 옮겨줘.",
+        [],
+    )
+
+    kwargs = (
+        fake_client.responses.create
+        .call_args.kwargs
+    )
+
+    prompt = kwargs["input"][0]["content"]
+
+    assert "2026-12-07" in prompt
+    assert "현재 연동된 기능의 범위" in prompt
+    assert "get_weekly_tasks뿐이다" in prompt
+    assert "구조화된 function_call" in prompt
+    assert "장기 기억 저장은 아직 지원하지 않는다" in prompt
+    assert "조회하겠다는 약속만 남기고" in prompt

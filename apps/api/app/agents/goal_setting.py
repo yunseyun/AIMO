@@ -1,6 +1,6 @@
 """목표 설정 AI 호출 및 구조화 응답 검증."""
 
-import os
+from app import config
 import logging
 import re
 from datetime import date
@@ -47,7 +47,7 @@ class BazeGoalSettingLLM:
     def generate(self, messages: list[dict[str, str]]) -> str:
         client = get_client()
         try:
-            model = os.getenv("OPENAI_MODEL", "").strip()
+            model = config.get_settings().openai_model.strip()
             if not model:
                 raise LLMError("AI 모델 설정이 누락되었습니다.")
             response = client.responses.create(model=model, input=messages)

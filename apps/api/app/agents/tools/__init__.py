@@ -9,6 +9,7 @@ from .definitions import (
 from .registry import (
     ToolRegistry,
     create_mock_registry,
+    create_real_registry,
 )
 
 from .approval import (
@@ -25,6 +26,7 @@ __all__ = [
     "ToolType",
     "ToolRegistry",
     "create_mock_registry",
+    "create_real_registry",
     "ToolExecutor",
     "ApprovalGate",
     "ApprovalStatus",

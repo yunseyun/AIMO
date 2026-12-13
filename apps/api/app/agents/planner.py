@@ -2,7 +2,7 @@
 """Planner의 LLM 호출 및 로드맵 초안 검증 서비스."""
 
 import logging
-import os
+from app import config
 from typing import Protocol
 
 from openai import APIError
@@ -69,7 +69,7 @@ class BazePlannerLLM:
         client = get_client()
 
         try:
-            model = os.getenv("OPENAI_MODEL", "").strip()
+            model = config.get_settings().openai_model.strip()
 
             if not model:
                 raise LLMError(

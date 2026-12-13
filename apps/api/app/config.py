@@ -15,6 +15,14 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_jwt_secret: str = ""
 
+    # AI API 설정 (B2)
+    openai_api_key: str = ""
+    openai_base_url: str = ""
+    openai_model: str = ""
+
+    # AI 실행 모드 (mock 또는 real)
+    ai_mode: str = "mock"
+
     # 주간 부하 계산의 여유 비율(%). 배정 한도 = floor(가용 분 × (1 − 비율/100)). MVP 확정값 20 (S-03 8번)
     planning_buffer_percent: int = 20
 
