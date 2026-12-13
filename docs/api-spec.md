@@ -159,6 +159,32 @@ Swagger: `{API_URL}/docs`
 - `PATCH`는 `content`·`scope`·`status`만 받는다. `content`·`status`는 `null`로 비울 수 없고 `scope`는 `null`로 비울 수 있다. `kind` 등 다른 필드는 `422`다.
 - 없거나 다른 사용자의 기억이면 `404` `{"detail":"기억을 찾을 수 없습니다."}`.
 
+### 대화 조회 API 상세 계약(초안)
+
+- `GET /conversations`는 내 대화를 최근 메시지 순으로 반환한다. 대화가 없으면 `[]`다.
+
+```json
+[{"id":7,"title":"이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘.","created_at":"2026-11-23T05:30:00Z","updated_at":"2026-11-23T05:31:10Z"}]
+```
+
+- `title`은 첫 사용자 메시지의 앞 40자다. 아직 사용자 메시지가 없으면 `null`이다. `updated_at`은 마지막 메시지 시각이다.
+- `GET /conversations/{id}/messages`는 메시지를 저장 순서대로 반환한다. `ui_blocks`는 `/chat` 응답에서 보낸 것과 같다.
+
+```json
+[
+  {"id":30,"conversation_id":7,"role":"user","content":"이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘.","ui_blocks":[],"created_at":"2026-11-23T05:30:00Z"},
+  {"id":31,"conversation_id":7,"role":"assistant","content":"이대로 조정할까요?","ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}],"created_at":"2026-11-23T05:31:10Z"}
+]
+```
+
+- 없거나 다른 사용자의 대화면 `404` `{"detail":"대화를 찾을 수 없습니다."}`.
+- 대화·메시지 생성 HTTP 경로는 없다. B2의 `/chat`이 `conversation_service`로 저장한다.
+  - `start_conversation(db, user_id)`: 새 대화(`conversation_id: null`일 때)
+  - `get_conversation(db, user_id, conversation_id)`: 요청한 대화가 사용자 소유인지 확인(아니면 `404`)
+  - `add_message(db, user_id, conversation_id, MessageCreate(role, content, ui_blocks))`: `role`은 `user`·`assistant`, `ui_blocks`의 `type`은 아래 `ui.type` 표의 7개만 허용한다.
+  - `list_messages(db, user_id, conversation_id, limit=N)`: 맥락용 최근 N개(오래된 순)
+  - `set_pending_proposal(db, user_id, conversation_id, proposal_id | None)`: 확인 중인 조정안 지정·해제. 다른 사용자의 조정안이면 `404`
+
 ### 주간 회고 API 상세 계약(초안)
 
 - `GET /reviews/weekly?week=2026-11-23`의 `week`는 조회할 주의 월요일이다. 이미 생성한 회고를 반환하며, 해당 주의 회고가 아직 없으면 `404`다.

@@ -112,7 +112,7 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| Conversation | `id`, `user_id`, `created_at`, `updated_at` | 대화의 소유자와 세션을 관리한다. 설계안으로 `pending_proposal_id`를 두어 현재 대화에서 확인 중인 조정안을 가리킨다. |
+| Conversation | `id`, `user_id`, `title`, `pending_proposal_id`, `created_at`, `updated_at` | 대화의 소유자와 세션을 관리한다. `title`은 첫 사용자 메시지 앞 40자, `updated_at`은 마지막 메시지 시각이다. `pending_proposal_id`는 현재 대화에서 확인 중인 조정안을 가리킨다. |
 | Message | `id`, `conversation_id`, `role`, `content`, `ui_blocks`, `created_at` | 개별 사용자 발화와 AI 응답을 순서대로 저장한다. MVP의 표시 역할은 `user`, `assistant`다. |
 
 - 메시지는 하나의 대화에만 속한다. 카드가 없는 메시지의 `ui_blocks`는 빈 배열 `[]`이다.
