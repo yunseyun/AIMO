@@ -12,6 +12,8 @@ from .goal_schemas import (
 from .schemas import AgentBaseModel, ErrorResponse
 
 
+from .planner_state import PendingPlannerPlan
+from .goal_draft import build_goal_draft
 class InvalidGoalStateTransition(ValueError):
     """이전 상태와 새 응답이 일관되지 않는 경우."""
 
@@ -97,6 +99,8 @@ class GoalConversationContext(AgentBaseModel):
     clarification_history: list[GoalClarificationTurn] = Field(default_factory=list)
     draft_presented: bool = False
 
+    pending_plan: PendingPlannerPlan | None = None
+
     @model_validator(mode="after")
     def validate_context(self):
         if self.previous_question is not None and self.previous_question.state != self.state:
@@ -110,6 +114,29 @@ class GoalConversationContext(AgentBaseModel):
             candidate.required_missing_fields() for candidate in self.state.candidates
         )):
             raise ValueError("표시된 초안은 완성된 후보 상태가 필요합니다.")
+
+        if self.pending_plan is not None:
+
+            if (
+                self.draft_presented
+                or self.previous_question is not None
+            ):
+                raise ValueError(
+                    "목표 초안과 계획 초안의 검토 상태가 "
+                    "동시에 활성화될 수 없습니다."
+                )
+
+            drafts = build_goal_draft(
+                self.state
+            ).drafts
+
+            if drafts != self.pending_plan.request.goals:
+
+                raise ValueError(
+                    "현재 목표와 생성된 계획의 목표가 "
+                    "일치하지 않습니다."
+                )
+
         return self
 
 

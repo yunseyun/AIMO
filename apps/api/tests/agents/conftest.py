@@ -1,7 +1,7 @@
-
 import pytest
 
-from app.agents import llm_client, llm_provider
+from app import config
+from app.agents import llm_client
 
 
 @pytest.fixture(autouse=True)
@@ -14,9 +14,12 @@ def prevent_real_api_calls(monkeypatch):
     # 실제 OpenAI 클라이언트 생성 차단
     monkeypatch.setattr(llm_client, "OpenAI", blocked_client)
 
-    # 로컬 .env 파일에 의한 테스트 환경 오염 방지
-    monkeypatch.setattr(llm_client, "load_dotenv", lambda *a, **k: None)
-    monkeypatch.setattr(llm_provider, "load_dotenv", lambda *a, **k: None)
+    # 로컬 .env 파일 및 설정 캐시의 영향 방지
+    monkeypatch.setattr(
+        config,
+        "get_settings",
+        lambda: config.Settings(_env_file=None),
+    )
 
     # 테스트용 기본 실행 모드
     monkeypatch.setenv("AI_MODE", "mock")

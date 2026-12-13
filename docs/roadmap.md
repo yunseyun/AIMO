@@ -44,7 +44,9 @@
 
 기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
 
+
 현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23), 채팅 UI·Mock `/chat`(#38).**
+
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
@@ -58,7 +60,7 @@
 | 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. 도토리 연동은 보상 구현 시 |
 | 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
 | 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. 승인 후 되돌리기(PR #21 초안)는 미구현 |
-| 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
+| 대화(Conversation/Message) 저장 | 완료 | #48 — `GET /conversations`, `GET /conversations/{id}/messages`, B2용 `conversation_service`(대화 시작·메시지 저장·최근 메시지·확인 중 조정안). `/chat` 라우터는 B2 |
 | 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
 | 회고(Review) 수치 계산 | 미구현 | |
 | 보상(Reward) · 멱등 지급 | 미구현 | |

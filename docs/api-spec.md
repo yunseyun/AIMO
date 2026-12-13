@@ -115,7 +115,7 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| POST | `/chat` | 사용자 메시지를 보내고 답변과 UI 블록을 받는다. 기본 응답은 JSON이며 스트리밍은 선택 방식이다. | F → B2 | 초안 |
+| POST | `/chat` | 사용자 메시지 처리, 실제 주간 작업 조회, 최근 대화 맥락 활용 및 메시지 저장. 현재 JSON 응답 지원. | F → B2 | 초안 (기본 연동 구현) |
 | GET | `/conversations` | 대화 목록 | F | 초안 |
 | GET | `/conversations/{id}/messages` | 대화 기록 | F | 초안 |
 | DELETE | `/conversations/{id}` | 대화와 소속 메시지를 삭제한다. 아래 [대화 삭제](#delete-conversationsid-초안) 참고 | F | 초안 |
@@ -158,6 +158,33 @@ Swagger: `{API_URL}/docs`
 - 기억 생성 HTTP 경로는 없다. B2가 대화에서 저장할 때 `memory_service.create_memory(db, user_id, MemoryCreate)`를 호출한다. 추천에 쓸 기억은 `memory_service.list_usable_memories`(켜져 있고, 추론 기억은 확인된 것만)로 조회한다.
 - `PATCH`는 `content`·`scope`·`status`만 받는다. `content`·`status`는 `null`로 비울 수 없고 `scope`는 `null`로 비울 수 있다. `kind` 등 다른 필드는 `422`다.
 - 없거나 다른 사용자의 기억이면 `404` `{"detail":"기억을 찾을 수 없습니다."}`.
+
+### 대화 조회 API 상세 계약(초안)
+
+- `GET /conversations`는 내 대화를 최근 메시지 순으로 반환한다. 대화가 없으면 `[]`다.
+
+```json
+[{"id":7,"title":"이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘.","created_at":"2026-11-23T05:30:00Z","updated_at":"2026-11-23T05:31:10Z"}]
+```
+
+- `title`은 첫 사용자 메시지의 앞 40자다. 아직 사용자 메시지가 없으면 `null`이다. `updated_at`은 마지막 메시지 시각이다.
+- `GET /conversations/{id}/messages`는 메시지를 저장 순서대로 반환한다. `ui_blocks`는 `/chat` 응답에서 보낸 것과 같다.
+
+```json
+[
+  {"id":30,"conversation_id":7,"role":"user","content":"이번 주에는 4시간만 쓸 수 있어. 계획을 조정해 줘.","ui_blocks":[],"created_at":"2026-11-23T05:30:00Z"},
+  {"id":31,"conversation_id":7,"role":"assistant","content":"이대로 조정할까요?","ui_blocks":[{"type":"replan_card","ref":{"proposal_id":12}}],"created_at":"2026-11-23T05:31:10Z"}
+]
+```
+
+- 없거나 다른 사용자의 대화면 `404` `{"detail":"대화를 찾을 수 없습니다."}`.
+- 대화·메시지 생성 HTTP 경로는 없다. B2의 `/chat`이 `conversation_service`로 저장한다.
+  - `save_chat_turn(db, user_id, conversation_id, user_content=..., assistant_content=...)`: `/chat`에서 사용한다. 새 대화 생성, 사용자 메시지 저장, AI 응답 저장을 하나의 트랜잭션으로 처리한다. 저장 실패 시 전체 변경을 롤백한다.
+  - `start_conversation(db, user_id)`: 새 대화(`conversation_id: null`일 때)
+  - `get_conversation(db, user_id, conversation_id)`: 요청한 대화가 사용자 소유인지 확인(아니면 `404`)
+  - `add_message(db, user_id, conversation_id, MessageCreate(role, content, ui_blocks))`: `role`은 `user`·`assistant`, `ui_blocks`의 `type`은 아래 `ui.type` 표의 7개만 허용한다.
+  - `list_messages(db, user_id, conversation_id, limit=N)`: 맥락용 최근 N개(오래된 순)
+  - `set_pending_proposal(db, user_id, conversation_id, proposal_id | None)`: 확인 중인 조정안 지정·해제. 다른 사용자의 조정안이면 `404`
 
 ### 주간 회고 API 상세 계약(초안)
 
@@ -454,6 +481,57 @@ Swagger: `{API_URL}/docs`
 - 목표 `deadline`이 학기 종료일 이후여도 막지 않는다. 학기 종료일을 마감으로 자동 적용하지 않는 원칙(`docs/data-model.md` Goal)과 맞춘다.
 
 ## POST /chat 응답 계약(초안)
+
+
+### 현재 구현 범위 — AI·서비스 백엔드 기본 연동
+
+- `POST /chat`은 인증된 사용자의 메시지를 처리한다.
+- `conversation_id`가 생략되거나 `null`이면 새 대화를 생성한다.
+- 기존 대화는 인증된 사용자의 소유권을 검증한 뒤 사용한다.
+- `message`는 비어 있거나 공백으로만 구성될 수 없다.
+- 사용자 ID는 인증 토큰에서 가져오며 요청 본문이나 LLM의 도구 인자로 받지 않는다.
+- 동일 대화의 최근 메시지 최대 10개를 오래된 순서대로 LLM에 전달한다.
+- 실제 서비스 연동 도구는 현재 `get_weekly_tasks`만 지원한다.
+- 작업 데이터는 서비스 백엔드의 `TaskOut` 스키마를 사용하고, 남은 작업량은 기존 `planning_service`의 계산 규칙을 따른다.
+- 주차 계산은 Asia/Seoul 기준 날짜를 사용한다.
+- 사용자 메시지와 AI 응답은 하나의 트랜잭션으로 저장한다.
+- 현재 응답은 `application/json` 방식이며 `ui_blocks`는 빈 배열이다.
+- 목표 저장, 로드맵 저장, 실행 기록 변경, 재계획 적용, 장기 기억, 동적 UI 카드 및 SSE 스트리밍은 후속 연동 대상이다.
+
+현재 요청 예시:
+
+```json
+{
+  "conversation_id": null,
+  "message": "이번 주 할 일 알려줘"
+}
+```
+
+현재 응답 예시:
+
+```json
+{
+  "conversation_id": 1,
+  "message_id": 2,
+  "content": "이번 주 전체 예상 작업량은 300분이고 남은 작업량은 255분이에요.",
+  "ui_blocks": []
+}
+```
+
+오류 응답:
+
+| 상태 코드 | 발생 조건 |
+| --- | --- |
+| 401 | 인증 토큰 누락 또는 인증 실패 |
+| 404 | 대화가 없거나 다른 사용자의 대화에 접근 |
+| 422 | 잘못된 요청 데이터 |
+| 500 | 내부 처리 또는 대화 저장 실패 |
+| 502 | LLM 요청 또는 응답 처리 실패 |
+| 503 | AI 실행 모드 설정 오류 |
+
+아래의 목표 카드, 재계획 카드, 캐릭터 상태 및 SSE 응답 계약은 후속 기능 연동을 위한 설계이며 현재 기본 연동에서 모두 지원하는 것은 아니다.
+
+
 
 프론트는 `POST /chat`에 사용자 메시지를 보낸다. `conversation_id: null`이면 새 대화를 시작하고, 기존 대화에서는 서버가 반환한 정수 ID를 보낸다.
 
