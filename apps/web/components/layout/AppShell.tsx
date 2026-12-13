@@ -9,7 +9,6 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { AppTabs } from "@/components/layout/AppTabs";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { WeeklyRail } from "@/components/rail/WeeklyRail";
-import { PetLane } from "@/components/character/PetLane";
 import { tabLabel, viewFromPathname, type AppView, type PanelView } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
 import { getCurrentSemester } from "@/lib/api/semesters";
@@ -19,7 +18,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { useUiStore } from "@/stores/ui-store";
 
 /**
- * 앱 공통 틀: 헤더 · 탭 · stage(채팅/레일/패널) · 펫 길.
+ * 앱 공통 틀: 헤더 · 탭 · stage(채팅/레일/패널). 다람쥐 길은 채팅 머리줄 안에 있다.
  * 채팅은 탭이 바뀌어도 언마운트되지 않아 대화가 끊기지 않는다.
  *
  * - home 모드(/chat): 채팅(나머지 폭) + 이번 주 계획 레일(310px)
@@ -68,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AppHeader semesterLabel={semester.data} acornBalance={rewards.data?.balance} />
       <AppTabs />
 
-      <main className="relative min-h-0 flex-1 overflow-hidden px-3 pt-3 desk:px-4 desk:pt-4">
+      <main className="relative min-h-0 flex-1 overflow-hidden px-3 py-3 desk:px-4 desk:py-4">
         <div className="relative h-full">
           {/* 채팅 */}
           <section
@@ -128,7 +127,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      <PetLane />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ArrowUp, PanelRight } from "lucide-react";
 import { SparkIcon } from "@/components/common/icons";
+import { PetLane } from "@/components/character/PetLane";
 import { MessageList } from "@/components/chat/MessageList";
 import { QuickChips } from "@/components/chat/QuickChips";
 import { useChat } from "@/hooks/useChat";
@@ -32,21 +33,22 @@ export function ChatPanel({ view }: ChatPanelProps) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <h2 className="text-[15.5px] font-bold">아이모와 대화</h2>
+      <div className="flex items-center gap-2 border-b border-line px-4 pt-0.5">
+        <h2 className="flex-none text-[15.5px] font-bold">아이모와 대화</h2>
         {USE_MOCK ? (
-          <span className="rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
+          <span className="flex-none rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
             Mock
           </span>
         ) : null}
         {isPanel ? (
-          <span className="rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
+          <span className="flex-none rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
+        <PetLane className="ml-2 min-w-[80px] flex-1" />
         {!isPanel && !railOpen ? (
           <button
             type="button"
             onClick={() => setRailOpen(true)}
-            className="ml-auto hidden items-center gap-1.5 rounded-full border border-lav bg-card px-3 py-1.5 text-[13px] text-violet-deep hover:bg-lav-soft/45 desk:inline-flex"
+            className="hidden flex-none items-center gap-1.5 rounded-full border border-lav bg-card px-3 py-1.5 text-[13px] text-violet-deep hover:bg-lav-soft/45 desk:inline-flex"
           >
             <PanelRight size={16} strokeWidth={1.8} aria-hidden="true" />
             이번 주 계획 보기
