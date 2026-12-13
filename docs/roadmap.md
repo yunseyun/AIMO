@@ -65,7 +65,7 @@
 | 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개 |
 | B2 도구용 서비스 함수 목록 | 완료 | #68 — `docs/b1-service-functions.md` (입력·반환·오류·승인 구분, 가짜 도구 대응표) |
 | 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
-| 배포 (Render + Supabase) | 부분 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). 전체 마이그레이션의 PostgreSQL SQL 렌더링 확인. 실제 Render·Supabase DB 연결은 미진행 |
+| 배포 (Render + Supabase) | 부분 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). #77 — Supabase DB 연결·마이그레이션 적용·저장 확인, 전체 테이블 RLS 활성화. Render 서비스 생성은 미진행 |
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
 
