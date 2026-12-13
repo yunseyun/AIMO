@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -9,6 +10,7 @@ from app.schemas.goal import (
     GoalCreate, GoalOut, GoalUpdate, MilestoneCreate, MilestoneUpdate, MilestoneWithTasks, RoadmapOut,
 )
 from app.schemas.task import TaskOut
+from app.services import reward_service
 from app.utils.time import today_kst
 
 GOAL_NOT_FOUND = "목표를 찾을 수 없습니다."
@@ -56,9 +58,9 @@ async def create_goal(db: AsyncSession, user_id: str, data: GoalCreate) -> Goal:
     return goal
 
 
-async def list_goals(db: AsyncSession, user_id: str) -> Sequence[Goal]:
+async def list_goals(db: AsyncSession, user_id: str, *, archived: bool = False) -> Sequence[Goal]:
     async with db.begin():
-        return await goal_repository.list_goals(db, user_id)
+        return await goal_repository.list_goals(db, user_id, archived=archived)
 
 
 async def get_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
@@ -69,26 +71,28 @@ async def get_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
     return goal
 
 
-async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int) -> RoadmapOut:
+async def get_roadmap(db: AsyncSession, user_id: str, goal_id: int, *, include_archived: bool = False) -> RoadmapOut:
     async with db.begin():
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
-        milestones = await goal_repository.list_milestones(db, goal.id)
-        tasks = await goal_repository.list_tasks(db, goal.id)
+        milestones = await goal_repository.list_milestones(db, goal.id, include_archived=include_archived)
+        tasks = await goal_repository.list_tasks(db, goal.id, include_archived=include_archived)
 
     by_milestone: dict[int, list[TaskOut]] = {m.id: [] for m in milestones}
     unassigned: list[TaskOut] = []
     for t in tasks:
         out = TaskOut.model_validate(t)
-        (by_milestone[t.milestone_id] if t.milestone_id is not None else unassigned).append(out)
+        by_milestone.get(t.milestone_id, unassigned).append(out)
 
     return RoadmapOut(
         goal=GoalOut.model_validate(goal),
         milestones=[
             MilestoneWithTasks(
                 id=m.id, goal_id=m.goal_id, title=m.title, month_index=m.month_index,
-                completion_criteria=m.completion_criteria, status=m.status, tasks=by_milestone[m.id],
+                completion_criteria=m.completion_criteria, status=m.status, completed_at=m.completed_at,
+                archived_at=m.archived_at,
+                tasks=by_milestone[m.id],
             )
             for m in milestones
         ],
@@ -116,6 +120,8 @@ async def add_milestone(db: AsyncSession, user_id: str, goal_id: int, data: Mile
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
+        if goal.archived_at is not None:
+            raise ConflictError("보관한 목표예요. 먼저 복원해 주세요.")
         milestone = Milestone(goal_id=goal.id, title=data.title, month_index=data.month_index,
                               completion_criteria=data.completion_criteria)
         await goal_repository.add_all(db, [milestone])
@@ -131,3 +137,31 @@ async def update_milestone(db: AsyncSession, user_id: str, milestone_id: int, da
             setattr(milestone, field, value)
         await db.flush()
         return milestone
+
+
+async def complete_milestone(db: AsyncSession, user_id: str, milestone_id: int) -> Milestone:
+    """사용자가 월별 결과물 완성을 확인한다 (S-03 6번). 이미 달성했으면 기록을 바꾸지 않고 그대로 반환한다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        milestone = await goal_repository.get_milestone(db, user_id, milestone_id)
+        if milestone is None:
+            raise NotFoundError(MILESTONE_NOT_FOUND)
+        if milestone.status != "done":
+            milestone.status, milestone.completed_at = "done", datetime.now(UTC)
+            await reward_service.grant_achievement(db, user_id, "milestone", milestone.id)
+            await db.flush()
+        return milestone
+
+
+async def complete_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
+    """사용자가 학기 최종 결과물 완성을 확인한다 (S-03 6번). 이미 달성했으면 기록을 바꾸지 않고 그대로 반환한다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        goal = await goal_repository.get_goal(db, user_id, goal_id)
+        if goal is None:
+            raise NotFoundError(GOAL_NOT_FOUND)
+        if goal.status != "done":
+            goal.status, goal.completed_at = "done", datetime.now(UTC)
+            await reward_service.grant_achievement(db, user_id, "goal", goal.id)
+            await db.flush()
+        return goal

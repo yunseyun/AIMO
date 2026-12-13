@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.deps import CurrentUserId
 from app.schemas.task import TaskOut, TaskStatus, TaskUpdate
-from app.services import task_service
+from app.services import archive_service, task_service
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -34,3 +34,13 @@ async def get_task(task_id: int, user_id: CurrentUserId, db: Db):
 @router.patch("/{task_id}", response_model=TaskOut)
 async def update_task(task_id: int, data: TaskUpdate, user_id: CurrentUserId, db: Db):
     return await task_service.update_task(db, user_id, task_id, data)
+
+
+@router.post("/{task_id}/archive", response_model=TaskOut)
+async def archive_task(task_id: int, user_id: CurrentUserId, db: Db):
+    return await archive_service.archive_task(db, user_id, task_id)
+
+
+@router.post("/{task_id}/restore", response_model=TaskOut)
+async def restore_task(task_id: int, user_id: CurrentUserId, db: Db):
+    return await archive_service.restore_task(db, user_id, task_id)

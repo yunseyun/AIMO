@@ -4,7 +4,7 @@ from datetime import date
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import NotFoundError
+from app.errors import ConflictError, NotFoundError
 from app.models import Task
 from app.repositories import goal_repository, task_repository, user_repository
 from app.schemas.task import TaskCreate, TaskUpdate
@@ -52,10 +52,14 @@ async def add_task(db: AsyncSession, user_id: str, goal_id: int, data: TaskCreat
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
-        if data.milestone_id is not None and (
-            await task_repository.get_milestone_in_goal(db, goal.id, data.milestone_id) is None
-        ):
-            raise _invalid("milestone_id가 이 목표의 마일스톤이 아닙니다.")
+        if goal.archived_at is not None:
+            raise ConflictError("보관한 목표예요. 먼저 복원해 주세요.")
+        if data.milestone_id is not None:
+            milestone = await task_repository.get_milestone_in_goal(db, goal.id, data.milestone_id)
+            if milestone is None:
+                raise _invalid("milestone_id가 이 목표의 마일스톤이 아닙니다.")
+            if milestone.archived_at is not None:
+                raise ConflictError("보관한 마일스톤이에요. 먼저 복원해 주세요.")
         task = await task_repository.add(
             db,
             Task(

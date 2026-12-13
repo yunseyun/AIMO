@@ -131,3 +131,59 @@ async def test_pending_proposal_of_other_user_404(users, session_factory):
     async with session_factory() as s:
         with pytest.raises(NotFoundError):
             await conversation_service.set_pending_proposal(s, USER_B, cid_b, pid)
+
+
+# ---- 대화 삭제 (PR #21 초안) ----
+
+async def _memory(session_factory, evidence, uid=USER_A):
+    from app.schemas.memory import MemoryCreate
+    from app.services import memory_service
+
+    async with session_factory() as s:
+        return (await memory_service.create_memory(s, uid, MemoryCreate(
+            kind="stated", content="코딩은 짧게", source="user_message", evidence=evidence))).id
+
+
+async def _proposal(session_factory, status="pending", uid=USER_A):
+    async with session_factory() as s:
+        async with s.begin():
+            p = ChangeProposal(user_id=uid, week_start=date(2026, 11, 23), base_plan_version=0, reason="r",
+                               changes=[], impact={}, status=status)
+            s.add(p)
+        return p.id
+
+
+async def test_delete_conversation(api, users, session_factory):
+    from app.models import ChangeProposal as CP
+    from app.models import Memory
+
+    cid = await _start(session_factory)
+    keep_cid = await _start(session_factory)
+    m1 = await _say(session_factory, cid, "user", "코딩은 짧게 나눠 줘")
+    other = await _say(session_factory, keep_cid, "user", "다른 대화")
+    pending = await _proposal(session_factory)
+    approved = await _proposal(session_factory, "approved")
+    pointed = await _proposal(session_factory)
+    await _say(session_factory, cid, "assistant", "조정할까요?",
+               [{"type": "replan_card", "ref": {"proposal_id": pending}},
+                {"type": "replan_card", "ref": {"proposal_id": approved}}])
+    async with session_factory() as s:
+        await conversation_service.set_pending_proposal(s, USER_A, cid, pointed)
+    mem = await _memory(session_factory, [{"message_id": m1.id}, {"message_id": other.id}, {"event_id": 3}])
+
+    res = await api.delete(f"/conversations/{cid}", headers=auth(USER_A))
+    assert res.status_code == 204 and res.content == b""
+    assert [c["id"] for c in (await api.get("/conversations", headers=auth(USER_A))).json()] == [keep_cid]
+    assert (await api.get(f"/conversations/{cid}/messages", headers=auth(USER_A))).status_code == 404
+    async with session_factory() as s:
+        assert (await s.get(Memory, mem)).evidence == [{"message_id": other.id}, {"event_id": 3}]
+        assert [(await s.get(CP, pid)).status for pid in (pending, approved, pointed)] == [
+            "rejected", "approved", "rejected"]
+    assert (await api.delete(f"/conversations/{cid}", headers=auth(USER_A))).status_code == 404
+
+
+async def test_delete_other_users_conversation_404(api, users, session_factory):
+    cid = await _start(session_factory)
+    assert (await api.delete(f"/conversations/{cid}", headers=auth(USER_B))).status_code == 404
+    assert (await api.delete(f"/conversations/{cid}")).status_code == 401
+    assert len((await api.get("/conversations", headers=auth(USER_A))).json()) == 1

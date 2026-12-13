@@ -1,6 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models import User
 from app.repositories import user_repository
 
 
@@ -15,3 +16,9 @@ async def ensure_user(db: AsyncSession, user_id: str) -> None:
         except IntegrityError:
             # 같은 사용자의 첫 요청이 동시에 들어와 다른 요청이 먼저 만든 경우
             pass
+
+
+async def get_me(db: AsyncSession, user_id: str) -> User:
+    """현재 사용자. 인증 의존성이 이미 User 행을 만들었으므로 항상 있다."""
+    async with db.begin():
+        return await user_repository.get_user(db, user_id)

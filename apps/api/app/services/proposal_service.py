@@ -16,6 +16,7 @@ from app.services import planning_service
 from app.services.task_service import TASK_NOT_FOUND
 
 PROPOSAL_NOT_FOUND = "조정안을 찾을 수 없습니다."
+TASK_ARCHIVED = "보관한 작업이에요. 먼저 복원해 주세요."
 ADJUSTABLE = ("todo", "partial", "postponed")
 TRACKED_FIELDS = ("status", "week_start", "est_minutes")
 
@@ -67,6 +68,8 @@ async def create_proposal(db: AsyncSession, user_id: str, week_start: date, data
             task = targets.get(c["task_id"]) or await task_repository.get_task(db, user_id, c["task_id"])
             if task is None:
                 raise NotFoundError(TASK_NOT_FOUND)
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
             if task.status not in ADJUSTABLE:
                 raise ConflictError("완료했거나 건너뛴 작업은 조정할 수 없습니다.")
             targets[task.id] = task
@@ -125,6 +128,8 @@ async def approve(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalD
             task = await task_repository.get_task(db, user_id, c["task_id"])
             if task is None:  # 버전이 같으면 일어나지 않지만 방어
                 raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
             before = {f: getattr(task, f) for f in TRACKED_FIELDS}
             apply_change(task, c)
             for f in TRACKED_FIELDS:
@@ -134,6 +139,7 @@ async def approve(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalD
         await proposal_repository.add_all(db, logs)
         await user_repository.bump_plan_version(db, user_id)
         p.status, p.decided_at = "approved", datetime.now(UTC)
+        p.approved_plan_version = await user_repository.get_plan_version(db, user_id)
         await db.flush()
         return ProposalDecision(id=p.id, status=p.status)
 
@@ -150,6 +156,44 @@ async def reject(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDe
         if p.status != "pending":
             raise ConflictError("이미 처리한 조정안입니다.")
         p.status, p.decided_at = "rejected", datetime.now(UTC)
+        await db.flush()
+        return ProposalDecision(id=p.id, status=p.status)
+
+
+def _field_value(field: str, v: Any) -> Any:
+    """이력의 JSON 값을 작업 필드 값으로 되돌린다."""
+    return date.fromisoformat(v) if field == "week_start" and v is not None else v
+
+
+async def revert(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
+    """[재계획 되돌리기] (S-03 12번). 승인 이후 계획 버전이 그대로일 때만 변경 전 작업 값을 복원한다.
+    복원·계획 버전 증가·되돌리기 이력·상태 전환을 한 트랜잭션으로 처리한다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        p = await proposal_repository.get(db, user_id, proposal_id)
+        if p is None:
+            raise NotFoundError(PROPOSAL_NOT_FOUND)
+        if p.status == "reverted":
+            return ProposalDecision(id=p.id, status=p.status)  # 재전송: 최초 결과
+        if p.status != "approved":
+            raise ConflictError("승인된 조정안만 되돌릴 수 있어요.")
+        if p.approved_plan_version is None or (
+            await user_repository.get_plan_version(db, user_id) != p.approved_plan_version
+        ):
+            raise ConflictError("승인 이후 계획이 바뀌어 되돌릴 수 없어요. 최신 계획을 확인해 주세요.")
+
+        applied = [log for log in await proposal_repository.list_logs(db, p.id) if log.kind == "apply"]
+        reverts: list[ChangeLog] = []
+        for log in reversed(applied):  # 나중에 바꾼 것부터 되돌린다
+            task = await task_repository.get_task(db, user_id, log.task_id)
+            if task.archived_at is not None:
+                raise ConflictError(TASK_ARCHIVED)
+            setattr(task, log.field, _field_value(log.field, log.before))
+            reverts.append(ChangeLog(proposal_id=p.id, kind="revert", task_id=log.task_id, field=log.field,
+                                     before=log.after, after=log.before))
+        await proposal_repository.add_all(db, reverts)
+        await user_repository.bump_plan_version(db, user_id)
+        p.status = "reverted"
         await db.flush()
         return ProposalDecision(id=p.id, status=p.status)
 

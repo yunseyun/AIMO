@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import NotFoundError
 from app.models import Conversation, Message
-from app.repositories import conversation_repository, proposal_repository
+from app.repositories import conversation_repository, memory_repository, proposal_repository, user_repository
 from app.schemas.conversation import MessageCreate
 from app.services.proposal_service import PROPOSAL_NOT_FOUND
 
@@ -174,3 +174,40 @@ async def set_pending_proposal(
         conv.pending_proposal_id = proposal_id
         await db.flush()
         return conv
+
+
+def _proposal_ids(conv: Conversation, messages: Sequence[Message]) -> set[int]:
+    ids = {conv.pending_proposal_id} if conv.pending_proposal_id is not None else set()
+    for m in messages:
+        for block in m.ui_blocks:
+            pid = block.get("ref", {}).get("proposal_id")
+            if isinstance(pid, int):
+                ids.add(pid)
+    return ids
+
+
+async def delete_conversation(db: AsyncSession, user_id: str, conversation_id: int) -> None:
+    """대화와 소속 메시지를 지운다 (PR #21 초안).
+    - 기억은 남기고, 이 대화의 메시지를 가리키던 근거(evidence)만 제거한다 (원본 대화 삭제와 기억 삭제는 별도 동작).
+    - 이 대화에서 확인 중이던 pending 조정안은 rejected로 닫는다 (승인 카드를 다시 볼 곳이 없다).
+    - 목표·작업·실행 기록·승인된 조정안은 그대로 둔다."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        conv = await _owned(db, user_id, conversation_id)
+        messages = await conversation_repository.list_messages(db, conv.id)
+        message_ids = {m.id for m in messages}
+
+        now = datetime.now(UTC)
+        for pid in _proposal_ids(conv, messages):
+            p = await proposal_repository.get(db, user_id, pid)
+            if p is not None and p.status == "pending":
+                p.status, p.decided_at = "rejected", now
+
+        for memory in await memory_repository.list_memories(db, user_id):
+            kept = [e for e in memory.evidence if e.get("message_id") not in message_ids]
+            if len(kept) != len(memory.evidence):
+                memory.evidence = kept
+
+        conv.pending_proposal_id = None
+        await db.flush()
+        await conversation_repository.delete(db, conv)
