@@ -1,12 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import { ArrowUp, PanelRight } from "lucide-react";
 import { SparkIcon } from "@/components/common/icons";
-import { MessageList } from "@/components/chat/MessageList";
-import { QuickChips } from "@/components/chat/QuickChips";
-import { useChat } from "@/hooks/useChat";
-import { USE_MOCK } from "@/lib/config";
 import { tabLabel, withObjectParticle, type AppView } from "@/lib/navigation";
 import { useUiStore } from "@/stores/ui-store";
 
@@ -14,25 +9,19 @@ interface ChatPanelProps {
   view: AppView;
 }
 
-/** 항상 떠 있는 AI 대화 영역 (architecture.md `ChatPanel`, 가이드 §4.1) */
+/**
+ * 항상 떠 있는 AI 대화 영역 (architecture.md `ChatPanel`, 가이드 §4.1).
+ * 이번 단계는 레이아웃 뼈대만 둔다. 메시지 목록·입력·Mock /chat은 다음 단계에서 붙인다.
+ */
 export function ChatPanel({ view }: ChatPanelProps) {
   const railOpen = useUiStore((s) => s.railOpen);
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const isPanel = view !== "chat";
 
-  const { messages, isWaiting, send, retry } = useChat();
-  const [draft, setDraft] = useState("");
-  const isEmpty = messages.length === 0 && !isWaiting;
-
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
         <h2 className="text-[15.5px] font-bold">아이모와 대화</h2>
-        {USE_MOCK ? (
-          <span className="rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
-            Mock
-          </span>
-        ) : null}
         {isPanel ? (
           <span className="rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
@@ -48,14 +37,10 @@ export function ChatPanel({ view }: ChatPanelProps) {
         ) : null}
       </div>
 
-      {isEmpty ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-6 text-center">
-          <SparkIcon width={24} height={24} />
-          <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
-        </div>
-      ) : (
-        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} />
-      )}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-6 text-center">
+        <SparkIcon width={24} height={24} />
+        <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
+      </div>
 
       <div className="border-t border-line px-3 pb-3 pt-2">
         {isPanel ? (
@@ -63,40 +48,25 @@ export function ChatPanel({ view }: ChatPanelProps) {
             현재 {withObjectParticle(tabLabel(view))} 함께 보고 있어요
           </p>
         ) : null}
-        <form
-          className="flex items-center gap-2"
-          autoComplete="off"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (send(draft)) setDraft("");
-          }}
-        >
+        <form className="flex items-center gap-2" onSubmit={(e) => e.preventDefault()}>
           <label htmlFor="chat-input" className="sr-only">
             아이모에게 보낼 메시지
           </label>
           <input
             id="chat-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              // 한글 조합 중 Enter는 조합 완료로만 쓰고 보내지 않는다 (중복 전송·글자 남음 방지).
-              if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) {
-                e.preventDefault();
-              }
-            }}
-            placeholder="아이모에게 이야기하기…"
-            className="h-[46px] min-w-0 flex-1 rounded-full border border-line-strong bg-milk px-5 text-[15px] outline-none placeholder:text-faint focus:border-violet focus:bg-card focus:ring-[3px] focus:ring-lav/60"
+            disabled
+            placeholder="메시지를 입력하세요"
+            className="h-[46px] min-w-0 flex-1 rounded-full border border-line-strong bg-milk px-5 text-[15px] outline-none placeholder:text-faint focus:border-violet focus:bg-card focus:ring-[3px] focus:ring-lav/60 disabled:cursor-not-allowed"
           />
           <button
             type="submit"
-            disabled={!draft.trim() || isWaiting}
+            disabled
             aria-label="보내기"
-            className="grid size-[46px] shrink-0 place-items-center rounded-full bg-violet text-white transition-[background-color,scale] hover:bg-violet-deep active:scale-95 disabled:opacity-50"
+            className="grid size-[46px] shrink-0 place-items-center rounded-full bg-violet text-white hover:bg-violet-deep disabled:opacity-50"
           >
             <ArrowUp size={20} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </form>
-        <QuickChips onPick={send} disabled={isWaiting} />
       </div>
     </div>
   );
