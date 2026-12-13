@@ -1,8 +1,5 @@
+from app import config
 
-import os
-from pathlib import Path
-
-from dotenv import load_dotenv
 from openai import (
     OpenAI,
     AuthenticationError,
@@ -19,13 +16,12 @@ class LLMError(Exception):
 
 
 def get_client() -> OpenAI:
-    """환경 변수를 이용해 AI API 클라이언트를 생성한다."""
+    """공통 설정을 이용해 AI API 클라이언트를 생성한다."""
 
-    env_path = Path(__file__).resolve().parents[2] / ".env"
-    load_dotenv(env_path)
+    settings = config.get_settings()
 
-    api_key = os.getenv("OPENAI_API_KEY")
-    base_url = os.getenv("OPENAI_BASE_URL")
+    api_key = settings.openai_api_key
+    base_url = settings.openai_base_url
 
     if not api_key or not base_url:
         raise LLMError("AI API 설정이 누락되었습니다.")
@@ -38,17 +34,13 @@ def get_client() -> OpenAI:
     )
 
 
-
 def call_llm(message: str) -> str:
     """사용자 메시지를 AI 모델에 전송하고 응답을 반환한다."""
 
     if not message or not message.strip():
         raise LLMError("사용자 메시지가 비어 있습니다.")
 
-    env_path = Path(__file__).resolve().parents[2] / ".env"
-    load_dotenv(env_path)
-
-    model = os.getenv("OPENAI_MODEL", "").strip()
+    model = config.get_settings().openai_model.strip()
 
     if not model:
         raise LLMError("AI 모델 설정이 누락되었습니다.")

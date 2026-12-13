@@ -16,6 +16,8 @@ from app.agents.tools.definitions import (
     ApplyPlanChangeArguments,
 )
 
+from app.schemas.task import TaskOut
+
 
 # ==================================================
 # 1. Registry 생성 및 도구 등록 테스트
@@ -240,6 +242,7 @@ def test_forbidden_approval_argument():
 # 5. Mock 조회 도구 확인
 # ==================================================
 
+
 def test_mock_read_handler():
 
     registry = create_mock_registry()
@@ -254,3 +257,16 @@ def test_mock_read_handler():
     assert result["mock"] is True
     assert len(result["tasks"]) == 2
     assert result["total_minutes"] == 180
+    assert result["remaining_minutes"] == 180
+
+    # 서비스 백엔드 스키마와 일치하는지 검증
+    for task in result["tasks"]:
+
+        validated = TaskOut.model_validate(task)
+
+        assert task == validated.model_dump(mode="json")
+        assert "est_minutes" in task
+        assert "estimate_minutes" not in task
+
+    assert result["tasks"][0]["est_minutes"] == 60
+    assert result["tasks"][1]["est_minutes"] == 120

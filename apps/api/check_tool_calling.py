@@ -1,39 +1,31 @@
 
 """BAZE API Function Calling 및 도구 결과 전달 테스트."""
 
-import os
+from app import config
 import json
 import re
 import traceback
 
 from app.agents.llm_client import get_client
 
+from app.agents.tools.mock_tools import (
+    get_weekly_tasks as mock_get_weekly_tasks,
+)
+
 
 # ==================================================
 # 1. Mock 도구 정의
 # ==================================================
 
-def get_weekly_tasks(week_start: str) -> dict:
-    """실제 DB 대신 테스트용 작업 데이터를 반환한다."""
 
-    return {
-        "week_start": week_start,
-        "tasks": [
-            {
-                "id": 1,
-                "title": "논문 읽기",
-                "estimate_minutes": 60,
-                "status": "todo",
-            },
-            {
-                "id": 2,
-                "title": "프로젝트 개발",
-                "estimate_minutes": 120,
-                "status": "todo",
-            },
-        ],
-        "total_minutes": 180,
-    }
+def get_weekly_tasks(week_start: str) -> dict:
+    """공통 Mock 조회 도구를 사용한다."""
+
+    return mock_get_weekly_tasks(
+        user_id="test_user",
+        week_start=week_start,
+    )
+
 
 
 # ==================================================
@@ -74,7 +66,7 @@ def main():
     try:
         client = get_client()
 
-        model = os.getenv("OPENAI_MODEL")
+        model = config.get_settings().openai_model.strip()
 
         if not model:
             raise ValueError(

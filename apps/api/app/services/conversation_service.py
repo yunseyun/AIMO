@@ -37,20 +37,115 @@ async def get_conversation(db: AsyncSession, user_id: str, conversation_id: int)
         return await _owned(db, user_id, conversation_id)
 
 
-async def add_message(db: AsyncSession, user_id: str, conversation_id: int, data: MessageCreate) -> Message:
-    """B2용. 사용자 발화 또는 AI 응답 한 건을 저장한다. 첫 사용자 메시지 앞부분을 대화 제목으로 쓴다."""
-    async with db.begin():
-        conv = await _owned(db, user_id, conversation_id)
-        msg = Message(
-            conversation_id=conv.id, role=data.role, content=data.content,
-            ui_blocks=[b.model_dump() for b in data.ui_blocks],
+
+async def _add_message(
+    db: AsyncSession,
+    conv: Conversation,
+    data: MessageCreate,
+) -> Message:
+
+    msg = Message(
+        conversation_id=conv.id,
+        role=data.role,
+        content=data.content,
+        ui_blocks=[
+            b.model_dump()
+            for b in data.ui_blocks
+        ],
+    )
+
+    await conversation_repository.add(db, msg)
+
+    if conv.title is None and data.role == "user":
+        conv.title = (
+            data.content.strip()
+            .replace("\n", " ")[:TITLE_MAX]
         )
-        await conversation_repository.add(db, msg)
-        if conv.title is None and data.role == "user":
-            conv.title = data.content.strip().replace("\n", " ")[:TITLE_MAX]
-        conv.updated_at = datetime.now(UTC)
-        await db.flush()
-        return msg
+
+    conv.updated_at = datetime.now(UTC)
+
+    await db.flush()
+
+    return msg
+
+
+async def add_message(
+    db: AsyncSession,
+    user_id: str,
+    conversation_id: int,
+    data: MessageCreate,
+) -> Message:
+
+    async with db.begin():
+
+        conv = await _owned(
+            db,
+            user_id,
+            conversation_id,
+        )
+
+        return await _add_message(
+            db,
+            conv,
+            data,
+        )
+
+
+async def save_chat_turn(
+    db: AsyncSession,
+    user_id: str,
+    conversation_id: int | None,
+    *,
+    user_content: str,
+    assistant_content: str,
+) -> Message:
+
+    user_data = MessageCreate(
+        role="user",
+        content=user_content,
+        ui_blocks=[],
+    )
+
+    assistant_data = MessageCreate(
+        role="assistant",
+        content=assistant_content,
+        ui_blocks=[],
+    )
+
+    async with db.begin():
+
+        if conversation_id is None:
+
+            conv = Conversation(
+                user_id=user_id,
+            )
+
+            await conversation_repository.add(
+                db,
+                conv,
+            )
+
+        else:
+
+            conv = await _owned(
+                db,
+                user_id,
+                conversation_id,
+            )
+
+        await _add_message(
+            db,
+            conv,
+            user_data,
+        )
+
+        assistant_message = await _add_message(
+            db,
+            conv,
+            assistant_data,
+        )
+
+        return assistant_message
 
 
 async def list_conversations(db: AsyncSession, user_id: str) -> Sequence[Conversation]:
