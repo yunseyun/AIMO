@@ -4,7 +4,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import Settings, get_settings
-from app.routers import chat, conversations, dev, goals, health, memories, milestones, planning, progress, proposals, semesters, tasks
+from app.errors import AffectedConflictError
+from app.routers import (
+    chat, conversations, dev, goals, health, me, memories, milestones, planning, progress, proposals, reviews, rewards,
+    semesters, tasks,
+)
 
 
 async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -14,6 +18,10 @@ async def _validation_error(_request: Request, exc: RequestValidationError) -> J
     msg = first.get("msg", "").removeprefix("Value error, ")
     detail = f"입력 값이 올바르지 않습니다. ({loc}: {msg})" if loc else f"입력 값이 올바르지 않습니다. ({msg})"
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, content={"detail": detail})
+
+
+async def _affected_conflict(_request: Request, exc: AffectedConflictError) -> JSONResponse:
+    return JSONResponse(status_code=status.HTTP_409_CONFLICT, content={"detail": exc.detail, "affected": exc.affected})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,8 +38,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(AffectedConflictError, _affected_conflict)
 
     app.include_router(health.router)
+    app.include_router(me.router)
     app.include_router(semesters.router)
     app.include_router(goals.router)
     app.include_router(milestones.router)
@@ -42,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(memories.router)
     app.include_router(conversations.router)
     app.include_router(chat.router)
+    app.include_router(rewards.router)
+    app.include_router(reviews.router)
     if settings.enable_dev_routes:
         app.include_router(dev.router)
     return app

@@ -20,7 +20,7 @@ Swagger: `{API_URL}/docs`
 ## 상태 값
 
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
-- `Proposal.status`: `pending` · `approved` · `rejected` · `reverted`(초안, 승인 후 되돌리기)
+- `Proposal.status`: `pending` · `approved` · `rejected` · `reverted`(승인 후 되돌리기)
 - `Memory.kind`: `stated` · `inferred` (초안)
 - `mascot.state`: `greet` · `goal_setting` · `thinking` · `idea` · `together` · `recorded` · `progress` · `confused` · `alert` · `adjust` · `support` · `rest` · `milestone` · `goal_done` · `review` · `comeback` · `reward` · `fed` · `idle` · `error` · `goodnight` (상황별 의미와 포즈는 `docs/character-guide.md`)
 
@@ -37,8 +37,8 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| GET | `/me` | 현재 사용자 정보 | F | 초안 |
-| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` `{"detail":"기존 학기와 기간이 겹칩니다."}` | F | 초안 |
+| GET | `/me` | 현재 사용자 정보 `{"id":"8f14e45f-…","name":null}`. `id`는 Supabase 사용자 UUID, `name`은 아직 설정하지 않았으면 `null`. 첫 인증 요청 때 사용자 행을 만든다 | F | 초안 |
+| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` | F | 초안 |
 | GET | `/semesters/current` | 현재 학기(종료일이 오늘 이후인 학기 중 시작일이 가장 빠른 학기). 없으면 `404` | F, B2 | 초안 |
 | PATCH | `/semesters/{id}` | 설정 화면에서 학기 수정. `{name?, start_date?, end_date?}` 중 보낸 필드만 수정한다. 아래 [학기 수정](#patch-semestersid-초안) 참고 | F | 초안 |
 
@@ -60,11 +60,14 @@ Swagger: `{API_URL}/docs`
 | POST | `/goals/{id}/complete` | 사용자가 학기 최종 결과물 완성을 확인하면 달성을 기록한다. | F, B2 | 초안 |
 
 - 개별 마일스톤·작업 생성은 `201`, 수정·달성 확인은 `200`과 해당 리소스를 반환한다.
-- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
+- 마일스톤 응답 객체는 `{"id","goal_id","title","month_index","completion_criteria","status","completed_at","archived_at"}`다. 수정(`PATCH`)은 보낸 필드만 바꾸고, 표에 없는 필드(예: 목표의 `deadline`·`status`)를 보내면 `422`다. 목표의 `title`, 마일스톤의 `title`·`month_index`·`completion_criteria`는 `null`로 비울 수 없다.
 - 없거나 다른 사용자의 목표·마일스톤이면 `404` (`{"detail":"목표를 찾을 수 없습니다."}` / `{"detail":"마일스톤을 찾을 수 없습니다."}`).
 - 달성 확인 요청의 본문은 `{}`다. 이미 달성한 항목을 다시 확인해도 달성 기록과 보상은 중복 생성하지 않는다.
+- 달성 확인은 상태를 `done`으로 바꾸고 달성 시각 `completed_at`(UTC)을 기록한다. 응답은 해당 목표·마일스톤 객체다. 이미 달성한 항목을 다시 확인하면 처음 기록한 `completed_at` 그대로 `200`을 반환한다.
+- 목표·마일스톤 응답 객체에는 `completed_at`이 들어간다. 달성 전이면 `null`이다. 목표 `status`는 `active`·`done`, 마일스톤 `status`는 `todo`·`done`이다.
+- 마일스톤을 달성해도 목표 상태는 바뀌지 않는다. 목표 달성은 사용자가 따로 확인한다.
 - 하위 작업을 모두 완료하면 상위 결과물의 완성 여부를 사용자에게 확인한다. 예를 들어 자료 조사 작업이 모두 끝나도 발표 자료 자체가 완성됐는지는 별도로 확인한다.
-- 목표·마일스톤·작업은 바로 지우지 않고 **보관(archive)** 한 뒤 복원할 수 있게 한다. 경로와 하위 항목 범위는 아래 [보관·복원](#목표마일스톤작업-보관복원-초안) 초안을 따른다.
+- 목표·마일스톤·작업은 바로 지우지 않고 **보관(archive)** 한 뒤 복원할 수 있게 한다. 경로와 하위 항목 범위는 아래 [보관·복원](#목표마일스톤작업-보관복원-초안)을 따른다.
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
@@ -74,6 +77,20 @@ Swagger: `{API_URL}/docs`
 | POST | `/milestones/{id}/restore` | 보관한 마일스톤과 함께 보관된 작업을 복원한다. | F | 초안 |
 | POST | `/tasks/{id}/archive` | 작업 한 건을 보관한다. | F, B2 | 초안 |
 | POST | `/tasks/{id}/restore` | 보관한 작업을 복원한다. | F, B2 | 초안 |
+
+### 목표·마일스톤·작업 보관·복원 (초안)
+
+- 보관은 데이터를 지우지 않고 숨기는 동작이다. 보관한 항목은 목록·로드맵·주간 작업·부하 계산에서 제외하고, 실행 기록과 변경 이력은 보존한다. 단건 조회(`GET /goals/{id}`, `GET /tasks/{id}`)와 실행 이력 조회는 보관 후에도 된다.
+- 상위 항목을 보관하면 아직 보관하지 않은 하위 항목도 함께 보관하고, 복원하면 **그때 함께 보관된** 하위 항목만 복원한다. 이전에 따로 보관한 항목은 그대로 둔다.
+- 상위 목표나 마일스톤이 보관된 상태에서 하위 마일스톤·작업만 복원하면 `409` `{"detail":"상위 목표나 마일스톤이 보관돼 있어요. 상위 항목을 먼저 복원해 주세요."}`.
+- 하위 항목에 미치는 영향(마일스톤 수, 작업 수, 이번 주 작업 포함 여부)을 먼저 보여주고 사용자 확인 후 요청한다.
+- 주에 배정된 할 일(`todo`·`partial`)이 보관·복원되면 부하가 바뀌므로 계획 버전을 올린다. 그 전에 만든 조정안은 승인 시 `409`가 된다.
+- 요청 본문은 `{}`이고 성공하면 `200`과 해당 리소스를 반환한다. 이미 보관한 항목을 다시 보관하거나 보관하지 않은 항목을 복원하면 현재 상태를 `200`으로 반환한다.
+- 목표·마일스톤·작업 응답에는 `archived_at`(보관하지 않았으면 `null`)이 들어간다. 서버는 함께 보관한 묶음을 `archive_group_id`로 저장하고 응답에 노출하지 않는다.
+- 보관함 조회(MVP): 보관한 목표는 `GET /goals?archived=true`, 보관한 마일스톤·작업은 `GET /goals/{id}/roadmap?include_archived=true`로 본다.
+- 이미 지급한 도토리는 회수하지 않는다. 보관은 완료 취소가 아니기 때문이다. 복원해도 `RewardTarget` 유니크 제약으로 다시 지급되지 않는다.
+- 보관한 작업에 실행 기록·정정·실행 취소를 보내거나, 보관한 작업을 대상으로 조정안을 생성·승인·되돌리면 `409` `{"detail":"보관한 작업이에요. 먼저 복원해 주세요."}`를 반환한다.
+- 보관한 목표에 마일스톤·작업을 추가하거나 보관한 마일스톤에 작업을 연결하면 `409`다.
 
 ### 작업 · 실행 기록
 
@@ -135,7 +152,7 @@ Swagger: `{API_URL}/docs`
 | --- | --- | --- | --- | --- |
 | GET | `/reviews/weekly?week=` | 주간 리포트 (근거 수치 + 서술) | F | 초안 |
 | POST | `/reviews/weekly` | 주간 리포트 생성 (코드가 수치 계산 → B2가 서술) | B2 | 초안 |
-| GET | `/rewards` | 도토리 잔액과 지급 이력 | F | 초안 |
+| GET | `/rewards` | 도토리 잔액과 지급 이력. 아래 [보상 API 상세 계약](#보상-api-상세-계약초안) 참고 | F | 초안 |
 
 ### 기억 API 상세 계약(초안)
 
@@ -186,12 +203,26 @@ Swagger: `{API_URL}/docs`
   - `list_messages(db, user_id, conversation_id, limit=N)`: 맥락용 최근 N개(오래된 순)
   - `set_pending_proposal(db, user_id, conversation_id, proposal_id | None)`: 확인 중인 조정안 지정·해제. 다른 사용자의 조정안이면 `404`
 
+### DELETE /conversations/{id} (초안)
+
+- 대화와 소속 메시지를 삭제하고 `204`를 반환한다. 없거나 다른 사용자 소유면 `404`다.
+- 기억 정책(`docs/service-policy.md`)에 따라 원본 대화 삭제와 기억 삭제는 별도 동작이다. 대화를 지워도 저장된 기억은 남고, 그 대화의 메시지를 가리키던 근거 참조(`evidence`의 `{"message_id"}`)만 제거한다.
+- 이 대화의 메시지 카드(`replan_card`)나 확인 중 참조(`pending_proposal_id`)가 가리키던 `pending` 조정안은 `rejected`로 바꾼다. 승인 카드가 대화 안에만 있어 삭제 후에는 사용자가 다시 볼 곳이 없기 때문이다. 거절과 같으므로 작업 배정은 그대로이고, 이미 기록한 가용 시간도 남는다.
+- 이미 반영한 목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
+- 프론트는 삭제 전에 "대화 내용만 지워지고 계획과 기억은 남아요"를 안내하고, 확인하지 않은 조정안이 있으면 "아직 확인하지 않은 조정안은 거절돼요"를 함께 알린다.
+
 ### 주간 회고 API 상세 계약(초안)
 
 - `GET /reviews/weekly?week=2026-11-23`의 `week`는 조회할 주의 월요일이다. 이미 생성한 회고를 반환하며, 해당 주의 회고가 아직 없으면 `404`다.
 - `POST /reviews/weekly` 요청은 `{"week_start":"2026-11-23"}`다. 처음 생성하면 `201`, 같은 주에 다시 요청하면 기존 회고를 `200`으로 반환한다.
 - B1이 기록을 집계해 `metrics`를 만들고 B2는 그 근거로 `narrative`를 작성한다. `references`에는 판단에 사용한 기록을 넣는다.
-- 기록이 없는 주에 회고 생성을 요청하면 집계는 0, `references`는 `[]`이고, 설명에는 판단할 기록이 부족하다고 표시한다.
+- 기록이 없는 주에 회고 생성을 요청하면 집계는 0, `references`는 `[]`이고, `narrative`는 `"이번 주에는 판단할 실행 기록이 부족해요."`다.
+- `week_start`(POST)·`week`(GET)를 생략하면 이번 주 월요일이다. 월요일이 아니면 `422`다.
+- **집계 기준:** 실행일(`performed_on`)이 그 주(월~일)인 실행 기록을 작업별로 모아, 가장 최근 기록(정정·실행 취소 반영)의 상태로 센다. 정정은 원래 실행일을 유지하므로 원래 주에 반영된다. 실행 취소로 `todo`가 된 작업은 세지 않는다.
+- `metrics`는 `completed_task_count`·`partial_task_count`·`postponed_task_count`·`skipped_task_count`(작업 수)와 `completed_est_minutes`(완료한 작업의 예상 분 합계)다. `references`는 센 작업과 그 기준 기록 `[{"task_id","event_id"}]`이다.
+- 회고는 생성 시점의 수치로 고정한다. 생성 후 추가된 기록은 같은 주 회고에 다시 반영하지 않는다.
+- `narrative`는 생성 직후 `null`이다(기록 없는 주 제외). B2가 `review_service.set_narrative(db, user_id, review_id, NarrativeIn(narrative))`로 저장한다. 수치는 바꾸지 않는다.
+- 처음 생성할 때 회고 도토리 3개를 지급한다(사용자·주차별 1회).
 
 성공 응답 예시
 
@@ -199,11 +230,39 @@ Swagger: `{API_URL}/docs`
 {
   "id":6,
   "period":{"week_start":"2026-11-23","week_end":"2026-11-29"},
-  "metrics":{"completed_task_count":1,"partial_task_count":1},
+  "metrics":{"completed_task_count":1,"partial_task_count":1,"postponed_task_count":0,"skipped_task_count":0,"completed_est_minutes":60},
   "narrative":"주제 후보 정리를 마쳤고, 유사 서비스 조사는 절반까지 진행했어요.",
-  "references":[{"task_id":1},{"task_id":2,"event_id":5}]
+  "references":[{"task_id":1,"event_id":3},{"task_id":2,"event_id":5}]
 }
 ```
+
+- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
+
+### 보상 API 상세 계약(초안)
+
+도토리는 코드가 지급한다(`docs/AIMO-S03-policy.md` 11번). B2·프론트는 지급을 요청하지 않고 결과만 조회한다.
+
+`GET /rewards` 응답 예시(`200`)
+
+```json
+{
+  "acorns":14,
+  "task_minutes":120,
+  "carry_minutes":0,
+  "history":[
+    {"id":2,"reward_type":"milestone","target_id":1,"minutes_delta":0,"acorn_delta":10,"created_at":"2026-11-23T05:31:00Z"},
+    {"id":1,"reward_type":"task","target_id":2,"minutes_delta":120,"acorn_delta":4,"created_at":"2026-11-23T05:30:00Z"}
+  ]
+}
+```
+
+- `acorns`는 현재 잔액, `task_minutes`는 보상 자격이 있는 완료 작업의 고정 예상 분 합계, `carry_minutes`는 다음 도토리까지 쌓인 분(`task_minutes % 30`)이다.
+- `history`는 최근 거래부터 온다. `reward_type`은 `task`·`milestone`·`goal`·`weekly_review`, `acorn_delta`는 지급이면 양수, 회수면 음수다.
+- 지급 시점
+  - 작업: 실행 기록·정정·실행 취소로 작업이 `done`이 되거나 `done`에서 벗어날 때. 작업의 보상 분은 작업이 처음 계획에 들어갈 때의 예상 분으로 고정한다(조정안의 `set_minutes`로 바뀌지 않는다). 부분 완료는 보상하지 않는다.
+  - 마일스톤 10개·목표 30개: 달성 확인(`POST /milestones/{id}/complete`, `POST /goals/{id}/complete`) 때 대상별 1회.
+  - 주간 회고 3개: 그 주 회고를 처음 생성할 때(`POST /reviews/weekly`) 사용자·주차별 1회.
+- 지급·회수는 상태 변경과 같은 트랜잭션에서 처리한다. 같은 완료 보고를 다시 보내거나 달성 확인을 다시 요청해도 추가 지급하지 않는다.
 
 ## 요청·응답 예시
 
@@ -222,7 +281,23 @@ Swagger: `{API_URL}/docs`
 - 같은 사용자의 기존 학기와 하루라도 겹치면 저장하지 않고 `409`와 `{"detail":"기존 학기와 기간이 겹칩니다."}`를 반환한다. 바로 이어지는 학기(예: 12/20 종료 → 12/21 시작)는 허용한다.
 - **현재 학기:** 종료일이 오늘(한국 날짜) 이후인 학기 중 시작일이 가장 빠른 학기다. 학기 중에는 진행 중인 학기, 방학이나 학기 시작 전에는 다가오는 학기가 된다. 종료일 당일까지는 그 학기다. 해당 학기가 없으면 `404`와 `{"detail":"설정된 학기가 없습니다."}`를 반환한다.
 - `POST /goals`는 같은 기준으로 현재 학기를 찾아 연결한다.
-- 학기 수정은 종료일 변경 시 범위를 벗어나는 작업의 영향을 먼저 보여줘야 하므로(S-03 3번) 별도로 정의한다.
+- 학기 수정은 아래 `PATCH /semesters/{id}`를 따른다.
+
+### PATCH /semesters/{id} (초안)
+
+- `{name?, start_date?, end_date?}` 중 보낸 필드만 수정하고 `200`과 학기 객체를 반환한다. 세 필드 모두 `null`로 비울 수 없고 다른 필드를 보내면 `422`다.
+- 수정 후 종료일이 시작일보다 빠르면 `422`다.
+- 수정 후 기간이 다른 학기와 하루라도 겹치면 `POST /semesters`와 같이 `409` `{"detail":"기존 학기와 기간이 겹칩니다."}`다. 수정 중인 학기 자신은 비교에서 제외하고, 바로 이어지는 학기는 허용한다.
+- 학기 기간을 줄여 기존 작업이 범위를 벗어나면 저장하지 않고 `409`와 영향받는 항목을 반환한다(`docs/AIMO-S03-policy.md` 3번 — 영향을 먼저 보여주고 조정 제안). 오류 형식의 예외로 `affected`가 추가된다.
+
+```json
+{"detail":"학기 범위를 벗어나는 계획이 있어요. 먼저 조정해 주세요.","affected":{"milestone_ids":[3],"task_ids":[7,8]}}
+```
+
+- 범위를 벗어난 기준: 이 학기 목표의 할 일(`todo`·`partial`, 보관 제외) 중 배정된 주(월~일)가 새 기간과 하루도 겹치지 않는 작업이다. 주 미배정(`week_start: null`)·완료·건너뛴 작업은 해당하지 않는다. `milestone_ids`는 벗어난 작업이 속한 마일스톤이다.
+- 학기가 수요일에 시작해도 그 주 월요일이 `week_start`인 작업은 벗어난 것으로 보지 않는다. `month_index`는 날짜가 아니라 목표 안의 상대 순서이므로 마일스톤 자체는 기간을 판정하지 않는다.
+- 목표 `deadline`이 학기 종료일 이후여도 막지 않는다. 학기 종료일을 마감으로 자동 적용하지 않는 원칙(`docs/data-model.md` Goal)과 맞춘다.
+- 없거나 다른 사용자 학기면 `404` `{"detail":"학기를 찾을 수 없습니다."}`.
 
 ### POST /goals
 
@@ -251,7 +326,7 @@ Swagger: `{API_URL}/docs`
 - 성공 응답 예시(`201`)
 
 ```json
-{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"}
+{"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null,"archived_at":null}
 ```
 
 ### GET /goals/{id}/roadmap
@@ -260,14 +335,14 @@ Swagger: `{API_URL}/docs`
 
 ```json
 {
-  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active"},
+  "goal": {"id":1,"semester_id":2,"title":"포트폴리오 프로젝트 완성","description":"학기 안에 시연 가능한 프로젝트를 완성한다.","completion_criteria":"작동하는 데모와 프로젝트 소개 자료 완성","deadline":null,"status":"active","completed_at":null,"archived_at":null},
   "milestones": [
     {
-      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo",
-      "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0}]
+      "id":10,"goal_id":1,"title":"프로젝트 기획 확정","month_index":1,"completion_criteria":"주제와 핵심 기능 목록 확정","status":"todo","completed_at":null,"archived_at":null,
+      "tasks":[{"id":1,"goal_id":1,"milestone_id":10,"title":"주제 후보 3개 정리","est_minutes":60,"done_criteria":"후보 3개와 장단점 메모 작성","week_start":"2026-11-23","status":"todo","progress_percent":0,"archived_at":null}]
     },
     {
-      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","tasks":[]
+      "id":11,"goal_id":1,"title":"데모 완성","month_index":2,"completion_criteria":"핵심 기능을 직접 시연할 수 있음","status":"todo","completed_at":null,"archived_at":null,"tasks":[]
     }
   ],
   "unassigned_tasks":[]
@@ -279,7 +354,7 @@ Swagger: `{API_URL}/docs`
 
 ### 작업 조회·추가·수정
 
-- 작업 응답 객체는 로드맵의 작업과 같다: `{"id","goal_id","milestone_id","title","est_minutes","done_criteria","week_start","status","progress_percent"}`.
+- 작업 응답 객체는 로드맵의 작업과 같다: `{"id","goal_id","milestone_id","title","est_minutes","done_criteria","week_start","status","progress_percent","archived_at"}`.
 - `GET /tasks`는 `id` 순서의 배열을 반환한다. 다른 사용자의 작업은 포함하지 않는다. `status`가 상태 값 5개 외의 값이면 `422`다.
 - `GET /tasks/{id}`: 없거나 다른 사용자의 작업이면 `404` `{"detail":"작업을 찾을 수 없습니다."}`.
 - `POST /goals/{id}/tasks`: 성공하면 `201`과 작업 객체. 목표가 없거나 다른 사용자 소유면 `404`다. `milestone_id`가 같은 목표의 마일스톤이 아니면 `422` `{"detail":"milestone_id가 이 목표의 마일스톤이 아닙니다."}`. `done_criteria`는 필수다.
@@ -300,7 +375,7 @@ Swagger: `{API_URL}/docs`
 - 성공 응답 예시(`201`). `task`에는 갱신한 작업을 반환한다.
 
 ```json
-{"task":{"id":2,"goal_id":1,"milestone_id":10,"title":"유사 서비스 조사","est_minutes":90,"done_criteria":"비교표 작성","week_start":"2026-11-23","status":"partial","progress_percent":50},"event_id":5}
+{"task":{"id":2,"goal_id":1,"milestone_id":10,"title":"유사 서비스 조사","est_minutes":90,"done_criteria":"비교표 작성","week_start":"2026-11-23","status":"partial","progress_percent":50,"archived_at":null},"event_id":5}
 ```
 
 `GET /tasks/2/progress` 응답 예시(`200`, 초안)
@@ -395,7 +470,7 @@ Swagger: `{API_URL}/docs`
 - `postpone`은 작업을 `postponed`로 바꾸고 `week_start`를 `null`(미배정)로 만든다. 진행률과 실행 이력은 보존한다. 다음 주 재배정은 같은 작업에 새 `week_start`를 기록하며, 진행률 0%면 `todo`, 1~99%면 `partial`로 돌아간다.
 - `base_plan_version`은 조정안을 만들 때의 사용자 계획 버전이다. 서버는 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 버전을 올린다.
 - `pending` 동안 작업 배정은 기존 값이다(가용 시간 240분은 이미 기록됨). 승인하면 작업 4의 90분을 제외하여 남은 작업량이 165분이 된다. 거절하면 작업 배정만 유지되고, 가용 시간 240분과 `needs_adjustment` 상태는 남는다. 가용 시간을 되돌리려면 별도로 `POST /availability/2026-11-23/undo`를 호출한다.
-- 마감·우선순위·범위 변경은 확장 항목이다. 현재 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다. 승인 후 되돌리기는 아래 [재계획 되돌리기](#post-proposalsidrevert-초안) 초안을 따른다.
+- 마감·우선순위·범위 변경은 확장 항목이다. 현재 액션으로 표현할 수 없는 변경은 B2가 적용 완료로 안내하지 않는다. 승인 후 되돌리기는 아래 [재계획 되돌리기](#post-proposalsidrevert-초안)를 따른다.
 - 요청: `reason`(필수), `changes`(1개 이상, 적은 순서대로 적용), `week_start`(영향을 계산할 주, 생략 시 이번 주). 같은 작업에 여러 액션을 넣을 수 있다(예: `postpone` 후 `assign_week`). 액션에 필요 없는 필드나 정의되지 않은 필드를 보내면 `422`다.
 - 대상 작업이 없거나 다른 사용자 소유면 `404`, `done`·`skipped` 작업이면 `409` `{"detail":"완료했거나 건너뛴 작업은 조정할 수 없습니다."}`.
 - `impact.after_proposal`은 승인 시와 같은 규칙으로 변경을 적용한 사본으로 계산한다. 다른 주에서 이 주로 옮겨 오는 작업도 반영한다.
@@ -432,53 +507,18 @@ Swagger: `{API_URL}/docs`
 | `reverted` | 같은 요청 재전송 | 최초 처리 결과를 `200`으로 반환한다 |
 | `pending` · `rejected` | — | `409` `{"detail":"승인된 조정안만 되돌릴 수 있어요."}` |
 
-- 서버는 승인할 때 승인 직후의 `plan_version`을 조정안의 `approved_plan_version`에 저장하고, 되돌리기 요청 시 현재 버전과 비교한다.
-- 되돌리기 이력은 같은 `proposal_id`로 `kind: "revert"`를 붙여 남기고, `before`/`after`는 승인 이력과 반대로 기록한다. 위 예시를 되돌리면 다음 이력이 추가된다.
+- 서버는 승인할 때 승인 직후의 `plan_version`을 조정안의 `approved_plan_version`에 저장하고, 되돌리기 요청 시 현재 버전과 비교한다. 응답에는 노출하지 않는다.
+- 되돌리기 이력은 같은 `proposal_id`로 `kind: "revert"`를 붙여 남기고, 승인 이력을 나중 것부터 `before`/`after`를 바꿔 기록한다. 위 예시를 되돌리면 다음 이력이 추가된다.
 
 ```json
 [
-  {"id":3,"proposal_id":12,"kind":"revert","task_id":4,"field":"status","before":"postponed","after":"todo","created_at":"2026-11-23T05:40:00Z"},
-  {"id":4,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":null,"after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"}
+  {"id":3,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":null,"after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"},
+  {"id":4,"proposal_id":12,"kind":"revert","task_id":4,"field":"status","before":"postponed","after":"todo","created_at":"2026-11-23T05:40:00Z"}
 ]
 ```
 
+- 되돌린 조정안(`reverted`)은 다시 승인할 수 없다(`409`). 다시 적용하려면 새 조정안을 만든다.
 - 프론트는 ReplanCard의 승인 결과 영역에 [되돌리기]를 표시하고, `409`면 버튼을 비활성화한 뒤 최신 계획을 다시 조회한다.
-
-### 목표·마일스톤·작업 보관·복원 (초안)
-
-- 보관은 데이터를 지우지 않고 숨기는 동작이다. 보관한 항목은 목록·로드맵·주간 작업·부하 계산에서 제외하고, 실행 기록과 변경 이력은 보존한다.
-- 상위 항목을 보관하면 하위 항목도 함께 보관하고, 복원하면 **그때 함께 보관된** 하위 항목만 복원한다. 이전에 따로 보관한 작업은 그대로 둔다.
-- 하위 항목에 미치는 영향(마일스톤 수, 작업 수, 이번 주 작업 포함 여부)을 먼저 보여주고 사용자 확인 후 요청한다.
-- 이번 주에 배정된 작업이 보관·복원되면 부하가 바뀌므로 계획 버전을 올린다.
-- 요청 본문은 `{}`이고 성공하면 `200`과 해당 리소스를 반환한다. 이미 보관한 항목을 다시 보관하거나 보관하지 않은 항목을 복원하면 현재 상태를 `200`으로 반환한다.
-- 목표·마일스톤·작업 응답에는 `archived_at`(보관하지 않았으면 `null`)이 들어간다. 서버는 함께 보관한 묶음을 `archive_group_id`로 저장해, 복원할 때 같은 묶음만 되살린다. `archive_group_id`는 응답에 노출하지 않는다.
-- 보관함 조회(MVP): 보관한 목표는 `GET /goals?archived=true`, 보관한 마일스톤·작업은 `GET /goals/{id}/roadmap?include_archived=true`로 본다.
-- 이미 지급한 도토리는 회수하지 않는다. 보관은 완료 취소가 아니기 때문이다. 복원해도 `RewardTarget` 유니크 제약으로 다시 지급되지 않는다.
-- 보관한 작업에 실행 기록(`POST /tasks/{id}/progress`)을 보내거나, 보관한 작업을 대상으로 조정안을 생성·승인하면 `409` `{"detail":"보관한 작업이에요. 먼저 복원해 주세요."}`를 반환한다.
-
-### DELETE /conversations/{id} (초안)
-
-- 대화와 소속 메시지를 삭제하고 `204`를 반환한다. 없거나 다른 사용자 소유면 `404`다.
-- 기억 정책(`docs/service-policy.md`, open-decisions 11번)에 따라 원본 대화 삭제와 기억 삭제는 별도 동작이다. 대화를 지워도 저장된 기억은 남고, 그 대화를 가리키던 근거 참조(`evidence`)만 제거한다.
-- 삭제한 대화의 메시지가 가리키던 `pending` 조정안은 `rejected`로 바꾼다. 승인 카드가 대화 안에만 있어 삭제 후에는 사용자가 다시 볼 곳이 없기 때문이다. 거절과 같으므로 작업 배정은 그대로이고, 이미 기록한 가용 시간도 남는다.
-- 이미 반영한 목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
-- 프론트는 삭제 전에 "대화 내용만 지워지고 계획과 기억은 남아요"를 안내하고, 확인하지 않은 조정안이 있으면 "아직 확인하지 않은 조정안은 거절돼요"를 함께 알린다.
-
-### PATCH /semesters/{id} (초안)
-
-- `{name?, start_date?, end_date?}` 중 보낸 필드만 수정하고 `200`과 학기 객체를 반환한다.
-- 수정 후 종료일이 시작일보다 빠르면 `422`다.
-- 수정 후 기간이 다른 학기와 하루라도 겹치면 `POST /semesters`와 같이 `409` `{"detail":"기존 학기와 기간이 겹칩니다."}`다. 수정 중인 학기 자신은 비교에서 제외하고, 바로 이어지는 학기는 허용한다.
-- 학기 기간을 줄여 기존 작업이 범위를 벗어나면 저장하지 않고 `409`와 영향받는 항목을 반환한다(`docs/AIMO-S03-policy.md` 3번 — 영향을 먼저 보여주고 조정 제안). 오류 형식의 예외로 `affected`가 추가된다.
-
-```json
-{"detail":"학기 범위를 벗어나는 계획이 있어요. 먼저 조정해 주세요.","affected":{"milestone_ids":[3],"task_ids":[7,8]}}
-```
-
-- 범위를 벗어난 기준은 작업의 주(`week_start` 월요일부터 일요일까지)가 새 학기 기간과 하루도 겹치지 않는 경우다. 학기가 수요일에 시작해도 그 주 월요일이 `week_start`인 작업은 벗어난 것으로 보지 않는다.
-- `week_start`가 `null`인 주 미배정 작업은 판정에서 제외한다.
-- `milestone_ids`는 범위를 벗어난 작업이 속한 마일스톤이다. `month_index`는 날짜가 아니라 목표 안의 상대 순서이므로 마일스톤 자체는 기간을 판정하지 않는다.
-- 목표 `deadline`이 학기 종료일 이후여도 막지 않는다. 학기 종료일을 마감으로 자동 적용하지 않는 원칙(`docs/data-model.md` Goal)과 맞춘다.
 
 ## POST /chat 응답 계약(초안)
 

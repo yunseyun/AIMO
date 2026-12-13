@@ -100,9 +100,10 @@ async def test_approve_applies_and_logs(api, scenario, session_factory):
     assert (await api.get(f"/tasks/{scenario['자료 조사']}", headers=auth(USER_A))).json()["progress_percent"] == 50
 
     logs = (await api.get(f"/proposals/{pid}/logs", headers=auth(USER_A))).json()
-    assert [{k: v for k, v in log.items() if k != "id"} for log in logs] == [
-        {"proposal_id": pid, "task_id": tid, "field": "status", "before": "todo", "after": "postponed"},
-        {"proposal_id": pid, "task_id": tid, "field": "week_start", "before": W, "after": None},
+    assert all(log["created_at"].endswith("Z") for log in logs)
+    assert [{k: v for k, v in log.items() if k not in ("id", "created_at")} for log in logs] == [
+        {"proposal_id": pid, "kind": "apply", "task_id": tid, "field": "status", "before": "todo", "after": "postponed"},
+        {"proposal_id": pid, "kind": "apply", "task_id": tid, "field": "week_start", "before": W, "after": None},
     ]
 
 

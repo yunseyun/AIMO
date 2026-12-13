@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.schemas.common import UtcDatetime
 
 # api-spec "POST /chat 응답 계약"의 ui.type 목록. 프론트는 이 타입만 미리 만든 컴포넌트로 렌더링한다
 UiBlockType = Literal[
@@ -29,8 +30,8 @@ class ConversationOut(BaseModel):
 
     id: int
     title: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
 
 
 class MessageOut(BaseModel):
@@ -41,4 +42,4 @@ class MessageOut(BaseModel):
     role: str
     content: str
     ui_blocks: list[dict[str, Any]]
-    created_at: datetime
+    created_at: UtcDatetime

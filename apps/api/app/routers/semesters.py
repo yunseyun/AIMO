@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.deps import CurrentUserId
-from app.schemas.semester import SemesterCreate, SemesterOut
+from app.schemas.semester import SemesterCreate, SemesterOut, SemesterUpdate
 from app.services import semester_service
 
 router = APIRouter(prefix="/semesters", tags=["semesters"])
@@ -20,3 +20,8 @@ async def create_semester(data: SemesterCreate, user_id: CurrentUserId, db: Db):
 @router.get("/current", response_model=SemesterOut)
 async def get_current_semester(user_id: CurrentUserId, db: Db):
     return await semester_service.get_current_semester(db, user_id)
+
+
+@router.patch("/{semester_id}", response_model=SemesterOut)
+async def update_semester(semester_id: int, data: SemesterUpdate, user_id: CurrentUserId, db: Db):
+    return await semester_service.update_semester(db, user_id, semester_id, data)

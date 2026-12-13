@@ -1,9 +1,10 @@
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.errors import ConflictError, NotFoundError
+from app.errors import AffectedConflictError, ConflictError, NotFoundError
 from app.models import Semester
 from app.repositories import semester_repository, user_repository
-from app.schemas.semester import SemesterCreate
+from app.schemas.semester import SemesterCreate, SemesterUpdate
 from app.utils.time import today_kst
 
 
@@ -24,3 +25,33 @@ async def get_current_semester(db: AsyncSession, user_id: str) -> Semester:
     if semester is None:
         raise NotFoundError("설정된 학기가 없습니다.")
     return semester
+
+
+async def update_semester(db: AsyncSession, user_id: str, semester_id: int, data: SemesterUpdate) -> Semester:
+    """학기 이름·기간 수정 (S-03 3번). 기간을 줄여 기존 할 일이 범위를 벗어나면 저장하지 않고
+    영향받는 항목을 돌려준다 (영향을 먼저 보여주고 조정 제안)."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        semester = await semester_repository.get(db, user_id, semester_id)
+        if semester is None:
+            raise NotFoundError("학기를 찾을 수 없습니다.")
+        changes = data.model_dump(exclude_unset=True)
+        start = changes.get("start_date", semester.start_date)
+        end = changes.get("end_date", semester.end_date)
+        if end < start:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "종료일은 시작일과 같거나 늦어야 합니다.")
+        if await semester_repository.find_overlapping(db, user_id, start, end, exclude_id=semester.id):
+            raise ConflictError("기존 학기와 기간이 겹칩니다.")
+        outside = await semester_repository.list_open_tasks_outside(db, semester.id, start, end)
+        if outside:
+            raise AffectedConflictError(
+                "학기 범위를 벗어나는 계획이 있어요. 먼저 조정해 주세요.",
+                {
+                    "milestone_ids": sorted({t.milestone_id for t in outside if t.milestone_id is not None}),
+                    "task_ids": [t.id for t in outside],
+                },
+            )
+        for field, value in changes.items():
+            setattr(semester, field, value)
+        await db.flush()
+        return semester

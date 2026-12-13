@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.common import UtcDatetime
+
 TaskStatus = Literal["todo", "partial", "done", "postponed", "skipped"]
 
 
@@ -24,6 +26,7 @@ class TaskOut(BaseModel):
     week_start: date | None
     status: str
     progress_percent: int
+    archived_at: UtcDatetime | None = None
 
 
 class TaskCreate(BaseModel):

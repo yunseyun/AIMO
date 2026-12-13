@@ -1,10 +1,12 @@
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text
+from datetime import datetime
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, TimestampMixin
+from app.db.base import ArchiveMixin, Base, TimestampMixin
 
 
-class Milestone(TimestampMixin, Base):
+class Milestone(ArchiveMixin, TimestampMixin, Base):
     __tablename__ = "milestones"
     __table_args__ = (CheckConstraint("month_index >= 1", name="month_index_positive"),)
 
@@ -16,6 +18,8 @@ class Milestone(TimestampMixin, Base):
     completion_criteria: Mapped[str | None] = mapped_column(Text)
     # 값 목록은 미확정 ("todo"만 api-spec 예시로 확정)
     status: Mapped[str] = mapped_column(String(20), default="todo", server_default="todo", nullable=False)
+    # 사용자가 결과물 완성을 확인한 시각 (status = "done"). 미달성이면 NULL
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     goal: Mapped["Goal"] = relationship(back_populates="milestones")  # noqa: F821
     tasks: Mapped[list["Task"]] = relationship(back_populates="milestone")  # noqa: F821

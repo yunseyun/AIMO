@@ -38,11 +38,13 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| User | `id`, `name`, `plan_version` | `id`로 인증 사용자와 AIMO 데이터를 연결한다. `plan_version`은 계획 버전(정수, 0부터)으로, 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 1씩 올린다(6번). |
+| User | `id`, `name`, `plan_version`, `reward_task_minutes`, `acorn_balance` | `id`로 인증 사용자와 AIMO 데이터를 연결한다. `plan_version`은 계획 버전(정수, 0부터)으로, 작업 배정·예상 시간·진행률·가용 시간이 바뀔 때마다 1씩 올린다(6번). `reward_task_minutes`·`acorn_balance`는 도토리 누적 분과 잔액이다(8번). |
 | Semester | `id`, `user_id`, `name`, `start_date`, `end_date` | 한 사용자의 학기 이름과 기간을 저장한다. 종료일은 시작일보다 빠를 수 없다. |
-| Goal | `id`, `user_id`, `semester_id`, `title`, `description`, `completion_criteria`, `deadline`, `status` | 학기 목표와 최종 달성 기준을 저장한다. `deadline = null`은 목표 마감 미정이다. 학기 종료일을 자동으로 마감일에 넣지 않는다. |
-| Milestone | `id`, `goal_id`, `title`, `month_index`, `status` | 한 목표의 월별 중간 결과물을 저장한다. 설계안으로 `completion_criteria`를 추가하여 해당 결과물의 달성 기준을 기록한다. |
-| Task | `id`, `goal_id`, `milestone_id`, `title`, `est_minutes`, `done_criteria`, `week_start`, `status`, `progress_percent` | 가까운 1~2주에 실행할 세부 작업을 저장한다. `milestone_id = null`이면 마일스톤 미연결, `week_start = null`이면 주 미배정이다. |
+| Goal | `id`, `user_id`, `semester_id`, `title`, `description`, `completion_criteria`, `deadline`, `status`, `completed_at` | 학기 목표와 최종 달성 기준을 저장한다. `status`는 `active`·`done`, `completed_at`은 사용자가 달성을 확인한 시각이다. `deadline = null`은 목표 마감 미정이다. 학기 종료일을 자동으로 마감일에 넣지 않는다. |
+| Milestone | `id`, `goal_id`, `title`, `month_index`, `status`, `completed_at` | 한 목표의 월별 중간 결과물을 저장한다. `status`는 `todo`·`done`, `completed_at`은 사용자가 달성을 확인한 시각이다. 설계안으로 `completion_criteria`를 추가하여 해당 결과물의 달성 기준을 기록한다. |
+| Task | `id`, `goal_id`, `milestone_id`, `title`, `est_minutes`, `reward_minutes`, `done_criteria`, `week_start`, `status`, `progress_percent` | 가까운 1~2주에 실행할 세부 작업을 저장한다. `milestone_id = null`이면 마일스톤 미연결, `week_start = null`이면 주 미배정이다. `reward_minutes`는 처음 계획에 들어갈 때의 예상 분으로 고정한 보상 분이다. |
+
+- 보관: Goal·Milestone·Task는 `archived_at`(보관 시각, 미보관은 `null`)과 `archive_group_id`(함께 보관한 묶음)를 가진다. 상위 보관 시 하위도 같은 묶음으로 보관하고, 복원은 같은 묶음만 되살린다. 보관한 항목은 목록·로드맵·부하 계산에서 제외한다.
 
 ### 3.1 목표를 학기에 연결하는 방법
 
@@ -97,7 +99,7 @@
 
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
-| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `approved_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. `approved_plan_version`은 승인 직후의 `plan_version`(승인 전 `null`)으로, 되돌리기 가능 여부를 판단한다. 가용 시간 변경은 조정안에 담지 않는다. |
+| ChangeProposal | `id`, `user_id`, `week_start`, `base_plan_version`, `approved_plan_version`, `status`, `reason`, `changes`, `impact` | AI가 제안한 작업 재배치와 예상 영향을 저장한다. `base_plan_version`은 생성 시점의 `User.plan_version`이다. `approved_plan_version`은 승인 직후의 `plan_version`(승인 전 `null`)으로, 되돌리기 가능 여부를 판단한다. `status`는 `pending`·`approved`·`rejected`·`reverted`. 가용 시간 변경은 조정안에 담지 않는다. |
 | ChangeLog | `id`, `proposal_id`, `kind`, `task_id`, `field`, `before`, `after`, `created_at` | 승인(`kind = apply`)이나 되돌리기(`kind = revert`)로 실제 바뀐 필드의 이전 값과 이후 값을 저장한다. 되돌리기 이력은 같은 `proposal_id`로 `before`/`after`를 반대로 기록한다. 작업 외 변경이면 `task_id`는 `null`일 수 있다. |
 
 - 사용자가 말한 가용 시간은 조정안을 만들기 전에 `WeeklyAvailability`에 즉시 기록한다(4번).
@@ -125,9 +127,9 @@
 | 엔티티 | 주요 필드 | 저장 기준 |
 |---|---|---|
 | Memory | `id`, `user_id`, `kind`, `content`, `source`, `evidence`, `sample_size`, `status`, `last_confirmed_at`, `scope` | 사용자별 선호와 패턴을 저장한다. 출처, 확인 여부, 추천에 사용 중인지를 구분한다. |
-| WeeklyReview | `id`, `user_id`, `period`, `metrics`, `narrative`, `references` | 회고 대상 기간, 서버가 계산한 수치, AI가 작성한 설명, 근거 기록을 연결한다. 주간 회고의 기간은 주간 계획과 같은 기준을 사용한다. |
+| WeeklyReview | `id`, `user_id`, `week_start`, `metrics`, `narrative`, `references`, `created_at` | 회고 대상 기간, 서버가 계산한 수치, AI가 작성한 설명, 근거 기록을 연결한다. 주간 회고의 기간은 주간 계획과 같은 기준을 사용한다. `(user_id, week_start)` 유니크이며, 응답의 `period`는 `week_start`에서 계산한다. |
 | RewardTarget | `id`, `user_id`, `reward_type`, `target_id` | 보상 대상. `UNIQUE(reward_type, target_id)`. `reward_type`은 `task` / `milestone` / `goal` / `weekly_review`이며, 주간 회고는 회고 ID를 대상으로 한다. |
-| RewardTransaction | `id`, `reward_target_id`, `cause_event_id`, `minutes_delta`, `acorn_delta`, `created_at` | 지급·회수 거래. `(reward_target_id, cause_event_id)` 유니크로 같은 이벤트를 한 번만 처리한다. 최초 지급·정정 회수·재완료를 모두 보존한다. |
+| RewardTransaction | `id`, `reward_target_id`, `cause`, `minutes_delta`, `acorn_delta`, `created_at` | 지급·회수 거래. `cause`는 원인 이벤트(`progress_event:5`) 또는 1회 지급(`achieved`)이다. `(reward_target_id, cause)` 유니크로 같은 이벤트를 한 번만 처리한다. 최초 지급·정정 회수·재완료를 모두 보존한다. |
 
 ### 도토리 지급 기준
 
