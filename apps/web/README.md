@@ -12,6 +12,9 @@ npm run lint
 npm run build
 ```
 
+> ⚠️ 개발 서버는 **http://localhost:3000** 으로 연다. `192.168.x.x` 같은 네트워크 주소로 열면 Next.js가 개발용 스크립트를 막아서
+> 화면은 보이지만 버튼(채팅 전송·칩 등)이 동작하지 않는다. 다른 기기에서 열어야 하면 `next.config.ts`의 `allowedDevOrigins`에 그 주소를 추가한다.
+
 Next.js 16은 이전 버전과 API가 다르다. 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 문서를 확인한다(`AGENTS.md`).
 
 ## 구조
