@@ -5,6 +5,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { Check, Target } from "lucide-react";
 import { btn } from "@/components/common/button-styles";
 import { EmptyState } from "@/components/common/EmptyState";
+import { SeedDataButton } from "@/components/common/SeedDataButton";
 import { TaskRow } from "@/components/rail/TaskRow";
 import { useChat } from "@/hooks/useChat";
 import { useTaskCheck } from "@/hooks/useTaskCheck";
@@ -51,7 +52,13 @@ export function RoadmapPanel() {
     );
   }
   if (roadmaps.length === 0) {
-    return <EmptyState title="아직 로드맵이 없어요" hint="목표를 정하면 월별 단계와 이번 주 작업이 여기에 나타나요." />;
+    return (
+      <EmptyState
+        title="아직 로드맵이 없어요"
+        hint="목표를 정하면 월별 단계와 이번 주 작업이 여기에 나타나요."
+        action={<SeedDataButton />}
+      />
+    );
   }
 
   const rowProps = (t: Task) => ({

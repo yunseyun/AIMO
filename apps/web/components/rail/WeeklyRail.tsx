@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, PanelRight } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
+import { SeedDataButton } from "@/components/common/SeedDataButton";
 import { LoadBox } from "@/components/rail/LoadBox";
 import { TaskRow } from "@/components/rail/TaskRow";
 import { useChat } from "@/hooks/useChat";
@@ -60,7 +61,11 @@ export function WeeklyRail() {
             ) : null}
 
             {plan.groups.length === 0 ? (
-              <EmptyState title="이번 주 작업이 아직 없어요" hint="목표를 정하면 이번 주에 할 일이 여기에 모여요." />
+              <EmptyState
+                title="이번 주 작업이 아직 없어요"
+                hint="목표를 정하면 이번 주에 할 일이 여기에 모여요."
+                action={<SeedDataButton />}
+              />
             ) : (
               plan.groups.map(({ goal, tasks }) => (
                 <section key={goal.id} aria-label={goal.title}>
