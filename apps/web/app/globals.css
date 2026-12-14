@@ -26,6 +26,8 @@
   --color-card: #ffffff;
   --color-line: rgb(43 42 74 / 0.1);
   --color-line-strong: rgb(43 42 74 / 0.18);
+  /* line-strong 회색(흰 바탕 기준 #d9d9de)에 violet을 15% 섞은 색. 진행 중 체크 테두리 */
+  --color-line-tint: #cbc6de;
   --color-ok-bg: #e4f3e7;
   --color-ok-ink: #2e6a3c;
   --color-pink-bg: #fde6e9;
@@ -119,6 +121,32 @@ h3 {
 
 @utility animate-typing-blink {
   animation: typing-blink 1s infinite;
+}
+
+/* 도토리가 늘면 헤더 배지가 한 번 튄다 (프로토타입 .acorn-badge.pop) */
+@keyframes acorn-pop {
+  40% {
+    transform: scale(1.15);
+  }
+}
+
+@utility animate-acorn-pop {
+  animation: acorn-pop 0.5s var(--ease-aimo);
+}
+
+/* 다람쥐 걷기: 위아래 3px + 1.5도 흔들림. 걷기 0.42s, 달리기 0.26s 주기 (§6.2) */
+@keyframes pet-bob {
+  50% {
+    transform: translateY(-3px) rotate(1.5deg);
+  }
+}
+
+@utility animate-pet-walk {
+  animation: pet-bob 0.42s ease-in-out infinite;
+}
+
+@utility animate-pet-run {
+  animation: pet-bob 0.26s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

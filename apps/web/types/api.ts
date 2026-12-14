@@ -56,6 +56,212 @@ export interface ChatResponse {
   mascot?: Mascot | null;
 }
 
+/* ───────── 학기 ───────── */
+
+/** GET /semesters/current (apps/api SemesterOut). 현재 학기가 없으면 404 */
+export interface Semester {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+}
+
+/* ───────── 목표 · 작업 · 실행 기록 ───────── */
+
+export type GoalStatus = "active" | "done" | (string & {});
+
+/** GET /goals, GET /goals/{id} */
+export interface Goal {
+  id: number;
+  semester_id: number;
+  title: string;
+  description: string | null;
+  completion_criteria: string | null;
+  /** null = 마감 미정. 학기 종료일을 자동으로 넣지 않는다. */
+  deadline: string | null;
+  status: GoalStatus;
+}
+
+export type MilestoneStatus = "todo" | "done" | (string & {});
+
+/** 월별 결과물 (apps/api MilestoneOut) */
+export interface Milestone {
+  id: number;
+  goal_id: number;
+  title: string;
+  /** 목표 안에서 첫 달 = 1. 날짜가 아니라 상대 순서다 */
+  month_index: number;
+  completion_criteria: string | null;
+  status: MilestoneStatus;
+}
+
+/** GET /goals/{id}/roadmap (apps/api RoadmapOut) */
+export interface Roadmap {
+  goal: Goal;
+  milestones: (Milestone & { tasks: Task[] })[];
+  /** milestone_id가 null인 작업. 마일스톤에 연결되고 주만 미배정인 작업은 그 마일스톤의 tasks에 있다 */
+  unassigned_tasks: Task[];
+}
+
+export type TaskStatus = "todo" | "partial" | "done" | "postponed" | "skipped";
+
+/** GET /tasks, GET /tasks/{id} */
+export interface Task {
+  id: number;
+  goal_id: number;
+  /** null = 마일스톤 미연결 */
+  milestone_id: number | null;
+  title: string;
+  est_minutes: number;
+  done_criteria: string;
+  /** 해당 주의 월요일. null = 주 미배정 */
+  week_start: string | null;
+  status: TaskStatus;
+  progress_percent: number;
+}
+
+/** POST /tasks/{id}/progress 요청 */
+export interface ProgressRequest {
+  status: Exclude<TaskStatus, "todo">;
+  /** 지금까지의 전체 진행률. partial은 1~99 필수, done은 생략 시 100 */
+  percent?: number;
+  note?: string;
+  /** 사용자가 말한 사유만 담는다 */
+  reason?: string;
+  actual_minutes?: number | null;
+  /** 실제로 작업한 한국 날짜. 생략하면 오늘 */
+  performed_on?: string;
+}
+
+/** POST /tasks/{id}/progress 응답 (201) */
+export interface ProgressResponse {
+  task: Task;
+  event_id: number;
+}
+
+/** GET /tasks/{id}/progress 항목 (초안). 실행 취소·정정도 corrects_event_id가 있는 새 이벤트로 쌓인다. */
+export interface ProgressEvent {
+  id: number;
+  task_id: number;
+  status: TaskStatus;
+  percent: number;
+  note: string;
+  reason: string;
+  actual_minutes: number | null;
+  performed_on: string;
+  recorded_at: string;
+  corrects_event_id: number | null;
+}
+
+export interface TaskQuery {
+  week_start?: string;
+  status?: TaskStatus;
+  unassigned?: boolean;
+}
+
+/* ───────── 부하 ───────── */
+
+export type LoadStatus = "within" | "using_buffer" | "needs_adjustment";
+export type AvailabilitySource = "user" | "chat" | "last_week" | "pattern";
+
+/**
+ * 부하 수치 (apps/api LoadFigures). 조정안의 impact에도 같은 형식이 쓰인다.
+ * 가용 시간을 알 수 없으면(첫 사용) remaining_minutes 외의 값이 null이다 (프론트는 "검증 불가"로 표시).
+ */
+export interface LoadFigures {
+  available_minutes: number | null;
+  usable_minutes: number | null;
+  remaining_minutes: number;
+  overload_minutes: number | null;
+  over_available_minutes: number | null;
+  load_status: LoadStatus | null;
+  feasible: boolean | null;
+}
+
+/** GET /load */
+export interface Load extends LoadFigures {
+  availability_source: AvailabilitySource | null;
+  availability_confirmed: boolean | null;
+}
+
+/* ───────── 재계획 조정안 ───────── */
+
+export type ProposalStatus = "pending" | "approved" | "rejected" | "reverted";
+
+/** 조정안 액션 (open-decisions #7 확정: postpone · set_minutes · assign_week) */
+export type ProposalChange =
+  | { task_id: number; action: "postpone" }
+  | { task_id: number; action: "set_minutes"; new_est_minutes: number }
+  | { task_id: number; action: "assign_week"; week_start: string };
+
+/** POST /proposals 요청 (B2가 만든다) */
+export interface ProposalCreate {
+  /** 영향을 계산할 주. 생략하면 이번 주 */
+  week_start?: string;
+  reason: string;
+  changes: ProposalChange[];
+}
+
+/** GET /proposals/{id} — 조정안 카드(replan_card) 데이터 */
+export interface Proposal {
+  id: number;
+  status: ProposalStatus;
+  week_start: string;
+  base_plan_version: number;
+  reason: string;
+  changes: ProposalChange[];
+  /** 서버가 계산한 예상 영향. 화면에서 다시 계산하지 않는다 (가이드 §8) */
+  impact: { current: LoadFigures; after_proposal: LoadFigures };
+}
+
+/** POST /proposals/{id}/approve · reject · revert 응답 */
+export interface ProposalDecision {
+  id: number;
+  status: ProposalStatus;
+}
+
+/** GET /proposals/{id}/logs 항목. kind: 승인 반영(apply) / 되돌리기(revert) */
+export interface ChangeLog {
+  id: number;
+  proposal_id: number;
+  kind: "apply" | "revert";
+  task_id: number | null;
+  field: string;
+  before: unknown;
+  after: unknown;
+  created_at: string;
+}
+
+/* ───────── 보상(도토리) ───────── */
+
+export type RewardType = "task" | "milestone" | "goal" | "weekly_review";
+
+/**
+ * 도토리 지급·회수 거래 (data-model RewardTransaction).
+ * 회수는 acorn_delta가 음수다. 작업 보상은 예상 분을 누적해 30분마다 1개라 한 번 완료해도 0개일 수 있다.
+ */
+export interface RewardTransaction {
+  id: number;
+  reward_type: RewardType;
+  target_id: number;
+  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null */
+  cause_event_id: number | null;
+  minutes_delta: number;
+  acorn_delta: number;
+  created_at: string;
+}
+
+/**
+ * GET /rewards (초안). api-spec에 응답 형식이 없어 프론트가 제안한 형식이다 — B1 합의 필요.
+ * history는 최신 거래가 먼저 온다.
+ */
+export interface Rewards {
+  balance: number;
+  /** 다음 작업 도토리까지 남은 예상 분. 지급 기준(30분)은 서버 설정값이라 화면에서 계산하지 않는다. */
+  minutes_to_next_acorn: number;
+  history: RewardTransaction[];
+}
+
 /** 오류 응답 `{"detail": "..."}` */
 export interface ApiErrorBody {
   detail: string;

@@ -10,6 +10,8 @@ interface MessageListProps {
   messages: ChatMessage[];
   isWaiting: boolean;
   onRetry: (localId: string) => void;
+  /** 카드 버튼에서 채팅으로 이어서 말하기 */
+  onAsk: (text: string) => void;
 }
 
 /** 맨 아래에서 이 거리(px) 안이면 "아래를 보고 있다"고 본다. */
@@ -20,7 +22,7 @@ const STICK_THRESHOLD = 80;
  * 스크롤: 사용자가 맨 아래를 보고 있을 때만 새 메시지·크기 변화를 따라 내려간다.
  * 위로 올려 지난 대화를 읽는 중이면 끌어내리지 않는다. 내가 보낸 메시지는 항상 보이게 한다.
  */
-export function MessageList({ messages, isWaiting, onRetry }: MessageListProps) {
+export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -29,6 +31,13 @@ export function MessageList({ messages, isWaiting, onRetry }: MessageListProps) 
     const el = scrollRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   };
+
+  // 같은 작업 카드가 여러 번 나오면 보상은 가장 최근 카드에만 붙인다 (같은 보상을 두 번 보여주지 않도록).
+  const latestCardOf = new Map<number, string>();
+  for (const m of messages) {
+    if (m.role !== "assistant") continue;
+    for (const b of m.uiBlocks) if (b.type === "task_card") latestCardOf.set(b.ref.task_id, m.id);
+  }
 
   const last = messages.at(-1);
   const justSent = last?.role === "user" && last.status === "sending";
@@ -97,7 +106,12 @@ export function MessageList({ messages, isWaiting, onRetry }: MessageListProps) 
         return (
           <AssistantRow key={m.id} showMark={prevRole !== "assistant"}>
             {m.content ? <AssistantBubble>{m.content}</AssistantBubble> : null}
-            <UiBlocks blocks={m.uiBlocks} />
+            <UiBlocks
+              blocks={m.uiBlocks}
+              onAsk={onAsk}
+              chatBusy={isWaiting}
+              showReward={(taskId) => latestCardOf.get(taskId) === m.id}
+            />
           </AssistantRow>
         );
       })}

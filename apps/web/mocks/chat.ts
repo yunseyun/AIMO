@@ -1,5 +1,10 @@
 import { ApiError } from "@/lib/api/client";
-import type { ChatRequest, ChatResponse } from "@/types/api";
+import { formatMinutes } from "@/lib/format";
+import { withObjectParticle } from "@/lib/navigation";
+import { mockDb } from "@/mocks/db";
+import { createProposal } from "@/mocks/proposals";
+import { computeLoadFigures, recordAvailability, recordProgress } from "@/mocks/tasks";
+import type { ChatRequest, ChatResponse, ProposalChange, Task } from "@/types/api";
 
 /*
  * POST /chat Mock. 백엔드(B2)가 준비되기 전 화면 개발용이다.
@@ -15,36 +20,190 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 type MockReply = Omit<ChatResponse, "conversation_id" | "message_id">;
 
+const weekTasks = () => mockDb().tasks.filter((t) => t.week_start === mockDb().weekStart);
+
+/**
+ * "이번 주 4시간밖에 없어" / "계획 조정해 줘" (api-spec "POST /proposals" 흐름).
+ * 1) 시간을 말했으면 가용 시간부터 바로 기록한다(source=chat). 2) 쓸 수 있는 시간을 넘으면 작업 재배치만 담은 조정안을 만든다.
+ * 조정안은 아직 반영 전이므로 "바꿨어요"라고 말하지 않는다 (가이드 §4.4).
+ * 작업 고르기는 Mock 전용 단순 규칙: 남은 시간이 큰 시작 전 작업부터 미루기("줄여"라고 하면 예상 시간을 절반으로).
+ */
+function replanReply(text: string): MockReply {
+  const db = mockDb();
+  const week = db.weekStart;
+  const hours = /(\d+)\s*시간\s*(밖에|만)/.exec(text);
+  let prefix = "";
+  if (hours) {
+    recordAvailability(week, Number(hours[1]) * 60, "chat");
+    prefix = `이번 주 가용 시간을 ${formatMinutes(Number(hours[1]) * 60)}으로 기록했어요. `;
+  }
+
+  const load = computeLoadFigures(week);
+  if (load.usable_minutes === null) {
+    return {
+      content: "이번 주에 쓸 수 있는 시간을 알려 주면 그 안에 들어오도록 조정안을 만들어 볼게요.",
+      ui_blocks: [],
+      mascot: { state: "confused" },
+    };
+  }
+  if (!load.overload_minutes) {
+    return {
+      content: `${prefix}지금 계획은 쓸 수 있는 시간 안에 들어와요. 바꿀 작업은 없어요.`,
+      ui_blocks: [],
+      mascot: { state: "together" },
+    };
+  }
+
+  const shrink = /줄여/.test(text);
+  const left = (t: Task) => Math.round((t.est_minutes * (100 - t.progress_percent)) / 100);
+  const candidates = db.tasks
+    .filter((t) => t.week_start === week && t.status === "todo")
+    .sort((a, b) => left(b) - left(a));
+  const changes: ProposalChange[] = [];
+  let remaining = load.remaining_minutes;
+  for (const t of candidates) {
+    if (remaining <= load.usable_minutes) break;
+    if (shrink) {
+      const half = Math.max(15, Math.round(t.est_minutes / 2 / 15) * 15);
+      changes.push({ task_id: t.id, action: "set_minutes", new_est_minutes: half });
+      remaining -= t.est_minutes - half;
+    } else {
+      changes.push({ task_id: t.id, action: "postpone" });
+      remaining -= left(t);
+    }
+  }
+  if (changes.length === 0) {
+    return {
+      content: `${prefix}쓸 수 있는 시간을 ${formatMinutes(load.overload_minutes)} 넘었지만, 미룰 수 있는 시작 전 작업이 없어요. 어떤 작업을 줄일지 같이 정해 볼까요?`,
+      ui_blocks: [],
+      mascot: { state: "support" },
+    };
+  }
+
+  const proposal = createProposal({
+    week_start: week,
+    reason: `${hours ? `이번 주 가용 시간이 ${formatMinutes(Number(hours[1]) * 60)}으로 줄어 ` : ""}배정 한도를 ${load.overload_minutes}분 초과함`,
+    changes,
+  });
+  return {
+    content: `${prefix}조정안을 만들었어요. 아직 아무것도 바꾸지 않았고, 승인하면 그때 반영할게요.`,
+    ui_blocks: [{ type: "replan_card", ref: { proposal_id: proposal.id } }],
+    mascot: { state: "adjust" },
+  };
+}
+
+/**
+ * 메시지에서 이번 주 작업을 찾는다 (Mock 전용 단순 규칙).
+ * 1) 제목 전체가 들어 있거나(띄어쓰기 무시) 2) 제목의 두 글자 이상 단어가 2개 이상(한 단어 제목은 1개) 들어 있으면 그 작업.
+ */
+function matchWeekTask(text: string): Task | null {
+  const squash = (v: string) => v.replace(/\s+/g, "");
+  const tasks = weekTasks();
+  const whole = tasks.find((t) => squash(text).includes(squash(t.title)));
+  if (whole) return whole;
+
+  let best: Task | null = null;
+  let bestScore = 0;
+  for (const t of tasks) {
+    const words = t.title.split(" ").filter((w) => w.length >= 2);
+    const score = words.filter((w) => text.includes(w)).length;
+    if (score >= Math.min(2, words.length) && score > bestScore) {
+      best = t;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 function pickReply(message: string): MockReply {
   const text = message.replace(/\s+/g, " ").trim();
 
-  if (/시간.*(줄|밖에|만)|4시간|계획 조정/.test(text)) {
-    // api-spec.md "POST /chat 응답 계약" 예시
+  if (/시간 (바꾸|변경)/.test(text)) {
+    // 예상 시간은 조정안(set_minutes) 승인으로만 바뀐다. 바로 바꿨다고 말하지 않는다 (가이드 §4.4).
+    const task = matchWeekTask(text);
     return {
-      content:
-        "이번 주 가용 시간을 4시간으로 기록했어요. 90분짜리 작업 하나를 미루면 남은 작업은 165분이에요. 이대로 조정할까요?",
-      ui_blocks: [{ type: "replan_card", ref: { proposal_id: 12 } }],
-      mascot: { state: "adjust" },
+      content: task
+        ? `${task.title}의 지금 예상 시간은 ${formatMinutes(task.est_minutes)}이에요. 얼마로 바꿀까요? 알려 주면 조정안으로 보여드리고, 승인하면 그때 반영할게요.`
+        : "어떤 작업의 시간을 바꿀까요? 작업 이름과 원하는 시간을 알려 주세요.",
+      ui_blocks: [],
+      mascot: { state: task ? "thinking" : "confused" },
     };
   }
-  if (/절반|반쯤/.test(text)) {
+  if (/단계.*(수정|바꾸)/.test(text)) {
+    // 단계 변경도 바로 반영하지 않고 확인을 받는다 (가이드 §4.5 "AI에게 이 단계 수정 요청")
     return {
-      content: "유사 서비스 조사를 50%로 기록했어요. 남은 부분은 다음에 이어서 하면 돼요.",
-      ui_blocks: [{ type: "task_card", ref: { task_id: 2 } }],
+      content: "어떻게 바꾸고 싶은지 알려 주세요. 단계 이름, 완료 기준, 몇 개월 차에 할지 중에서요. 바꾼 안을 먼저 보여드리고, 확인하면 그때 반영할게요.",
+      ui_blocks: [],
+      mascot: { state: "thinking" },
+    };
+  }
+  if (/다음 (할 일|작업)|뭐 (하지|할까)/.test(text)) {
+    const next = weekTasks().find((t) => t.status === "todo" || t.status === "partial");
+    return next
+      ? {
+          content: `다음은 ${withObjectParticle(next.title)} 해 보면 좋겠어요.`,
+          ui_blocks: [{ type: "task_card", ref: { task_id: next.id } }],
+          mascot: { state: "together" },
+        }
+      : {
+          content: "이번 주 작업은 모두 정리됐어요. 새로 할 일이 생기면 알려 주세요.",
+          ui_blocks: [],
+          mascot: { state: "rest" },
+        };
+  }
+
+  if (/\d+\s*시간\s*(밖에|만)|계획 조정|조정해/.test(text)) {
+    return replanReply(text);
+  }
+  const percentMatch = /절반|반쯤|(\d{1,3})\s*%/.exec(text);
+  if (percentMatch) {
+    const percent = percentMatch[1] ? Number(percentMatch[1]) : 50;
+    const task = matchWeekTask(text);
+    if (!task || percent < 1 || percent > 99) {
+      return {
+        content: "어떤 작업을 얼마나 했는지 알려줄래요? 예를 들어 \"유사 서비스 조사 절반 했어\"처럼 말해 주면 기록할게요.",
+        ui_blocks: [],
+        mascot: { state: "confused" },
+      };
+    }
+    recordProgress(task.id, { status: "partial", percent, note: text });
+    return {
+      content: `${task.title} 진행률을 ${percent}%로 기록했어요. 남은 부분은 다음에 이어서 하면 돼요.`,
+      ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
       mascot: { state: "progress" },
     };
   }
   if (/^(끝냈어|다 했어|완료)$/.test(text)) {
+    // 대상이 불명확하면 기록하지 않고 되묻는다 (service-policy 실행 기록 해석 규칙)
+    const open = weekTasks().filter((t) => t.status === "todo" || t.status === "partial");
     return {
-      content: "어떤 작업을 끝냈어요? 주제 후보 정리와 유사 서비스 조사 중에 골라 주세요.",
+      content: open.length
+        ? `어떤 작업을 끝냈어요? ${open.map((t) => t.title).join(", ")} 중에 알려 주세요.`
+        : "이번 주 작업은 모두 완료로 기록돼 있어요. 다른 일을 끝냈다면 알려 주세요.",
       ui_blocks: [],
       mascot: { state: "confused" },
     };
   }
   if (/끝냈어|다 했어/.test(text)) {
+    const task = matchWeekTask(text);
+    if (!task) {
+      return {
+        content: "이번 주 작업에서 찾지 못했어요. 어떤 작업인지 이름으로 다시 알려줄래요?",
+        ui_blocks: [],
+        mascot: { state: "confused" },
+      };
+    }
+    if (task.status === "done") {
+      return {
+        content: `${withObjectParticle(task.title)} 이미 완료로 기록해 두었어요. 같은 완료라 도토리는 다시 주지 않아요.`,
+        ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
+        mascot: null,
+      };
+    }
+    recordProgress(task.id, { status: "done", note: text });
     return {
-      content: "주제 후보 3개 정리를 완료로 기록했어요.",
-      ui_blocks: [{ type: "task_card", ref: { task_id: 1 } }],
+      content: `${withObjectParticle(task.title)} 완료로 기록했어요.`,
+      ui_blocks: [{ type: "task_card", ref: { task_id: task.id } }],
       mascot: { state: "recorded" },
     };
   }

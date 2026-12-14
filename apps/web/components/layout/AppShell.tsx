@@ -3,18 +3,22 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { PanelRight, X } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppTabs } from "@/components/layout/AppTabs";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { WeeklyRail } from "@/components/rail/WeeklyRail";
-import { PetLane } from "@/components/character/PetLane";
 import { tabLabel, viewFromPathname, type AppView, type PanelView } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
+import { getCurrentSemester } from "@/lib/api/semesters";
+import { getRewards } from "@/lib/api/tasks";
+import { semesterWeek, thisWeekStart } from "@/lib/week";
+import { queryKeys } from "@/lib/query-keys";
 import { useUiStore } from "@/stores/ui-store";
 
 /**
- * 앱 공통 틀: 헤더 · 탭 · stage(채팅/레일/패널) · 펫 길.
+ * 앱 공통 틀: 헤더 · 탭 · stage(채팅/레일/패널). 다람쥐 길은 채팅 머리줄 안에 있다.
  * 채팅은 탭이 바뀌어도 언마운트되지 않아 대화가 끊기지 않는다.
  *
  * - home 모드(/chat): 채팅(나머지 폭) + 이번 주 계획 레일(310px)
@@ -26,6 +30,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const view = viewFromPathname(usePathname());
   const isPanel = view !== "chat";
   const railOpen = useUiStore((s) => s.railOpen);
+  // 헤더 도토리 배지. 완료 기록·채팅 후 rewards 캐시가 무효화되면 함께 갱신된다.
+  const rewards = useQuery({ queryKey: queryKeys.rewards, queryFn: getRewards });
+  // 헤더 학기 표시 "2026년 2학기 · 15주 차". 오늘 날짜는 렌더링 중에 읽지 않도록 조회할 때 계산한다.
+  // 학기가 없으면(404) 표시하지 않는다. 학기 설정은 시작 페이지·설정 단계에서 다룬다.
+  const semester = useQuery({
+    queryKey: queryKeys.semester,
+    queryFn: async () => {
+      const s = await getCurrentSemester();
+      const week = semesterWeek(s.start_date, thisWeekStart());
+      return `${s.name} · ${week >= 1 ? `${week}주 차` : "개강 전"}`;
+    },
+    retry: (count, err) => (err as { status?: number }).status !== 404 && count < 2,
+  });
 
   // home으로 돌아갈 때 패널이 빠져나가는 동안 마지막 내용을 계속 보여준다.
   const [shownPanel, setShownPanel] = useState<{ view: PanelView; node: ReactNode } | null>(null);
@@ -47,10 +64,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex h-dvh flex-col">
-      <AppHeader />
+      <AppHeader semesterLabel={semester.data} acornBalance={rewards.data?.balance} />
       <AppTabs />
 
-      <main className="relative min-h-0 flex-1 overflow-hidden px-3 pt-3 desk:px-4 desk:pt-4">
+      <main className="relative min-h-0 flex-1 overflow-x-clip px-3 py-3 desk:px-4 desk:py-4">
         <div className="relative h-full">
           {/* 채팅 */}
           <section
@@ -110,7 +127,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
-      <PetLane />
     </div>
   );
 }

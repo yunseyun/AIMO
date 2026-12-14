@@ -1,3 +1,5 @@
+import { ReplanCard } from "@/components/chat/cards/ReplanCard";
+import { TaskCard } from "@/components/chat/cards/TaskCard";
 import type { UiBlock } from "@/types/api";
 
 /*
@@ -7,13 +9,39 @@ import type { UiBlock } from "@/types/api";
  * 각 카드(task_card, replan_card …)는 이후 단계에서 하나씩 붙인다.
  * 아직 없는 카드는 개발 모드에서만 자리 표시를 보여주고, 배포 화면에서는 그리지 않는다.
  */
-export function UiBlocks({ blocks }: { blocks: UiBlock[] }) {
+interface UiBlocksProps {
+  blocks: UiBlock[];
+  /** 카드에서 채팅으로 이어서 말하기 */
+  onAsk: (text: string) => void;
+  /** AI 답을 기다리는 중 */
+  chatBusy: boolean;
+  /** 이 작업 카드 아래에 보상 카드를 붙일지 (대화에서 그 작업의 가장 최근 카드만) */
+  showReward: (taskId: number) => boolean;
+}
+
+export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps) {
   if (blocks.length === 0) return null;
   return (
     <>
-      {blocks.map((block, i) => (
-        <PendingCard key={`${block.type}-${i}`} block={block} />
-      ))}
+      {blocks.map((block, i) => {
+        const key = `${block.type}-${i}`;
+        switch (block.type) {
+          case "task_card":
+            return (
+              <TaskCard
+                key={key}
+                taskId={block.ref.task_id}
+                onAsk={onAsk}
+                chatBusy={chatBusy}
+                showReward={showReward(block.ref.task_id)}
+              />
+            );
+          case "replan_card":
+            return <ReplanCard key={key} proposalId={block.ref.proposal_id} onAsk={onAsk} chatBusy={chatBusy} />;
+          default:
+            return <PendingCard key={key} block={block} />;
+        }
+      })}
     </>
   );
 }

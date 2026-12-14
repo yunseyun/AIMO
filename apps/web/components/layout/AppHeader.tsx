@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import { AcornIcon } from "@/components/common/icons";
+import { cn } from "@/lib/cn";
 
 interface AppHeaderProps {
   /** 예: "2026년 2학기 · 3주 차". 서버의 현재 학기에서 만든다. 없으면 표시하지 않는다. */
@@ -9,6 +13,16 @@ interface AppHeaderProps {
 
 /** 헤더: 글자 로고 · 태그라인 · 학기 · 도토리 (AIMO_frontend_guide.md §2.1) */
 export function AppHeader({ semesterLabel, acornBalance }: AppHeaderProps) {
+  // 도토리가 늘었을 때만 배지를 한 번 튀게 한다(처음 불러올 때·회수될 때는 그대로).
+  const [prevBalance, setPrevBalance] = useState(acornBalance);
+  const [popCount, setPopCount] = useState(0);
+  if (acornBalance !== prevBalance) {
+    setPrevBalance(acornBalance);
+    if (prevBalance !== undefined && acornBalance !== undefined && acornBalance > prevBalance) {
+      setPopCount((n) => n + 1);
+    }
+  }
+
   return (
     <header className="flex items-center gap-3 px-3 pt-3 desk:px-4 desk:pt-4">
       {/* 로고 이미지는 크기 변경이 없어 일반 img로 둔다. 접근성 텍스트 "AIMO" 필수 (§7.1) */}
@@ -22,11 +36,19 @@ export function AppHeader({ semesterLabel, acornBalance }: AppHeaderProps) {
         ) : null}
         {acornBalance !== undefined ? (
           <span
-            className="tabular inline-flex items-center gap-1 rounded-full bg-cream px-3 py-1 text-[13px] font-medium text-acorn-deep"
-            aria-label={`도토리 ${acornBalance}개`}
+            key={popCount}
+            role="status"
+            title="지금까지 모은 도토리"
+            className={cn(
+              "tabular inline-flex items-center gap-1.5 rounded-full bg-cream py-1.5 pl-2.5 pr-3 text-[13.5px] font-bold text-acorn-deep",
+              popCount > 0 && "animate-acorn-pop",
+            )}
           >
             <AcornIcon />
-            {acornBalance}
+            <span>
+              <span className="sr-only">모은 </span>도토리 {acornBalance}
+              <span className="sr-only">개</span>
+            </span>
           </span>
         ) : null}
       </div>

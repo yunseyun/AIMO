@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { ArrowUp, PanelRight } from "lucide-react";
 import { SparkIcon } from "@/components/common/icons";
+import { PetLane } from "@/components/character/PetLane";
 import { MessageList } from "@/components/chat/MessageList";
 import { QuickChips } from "@/components/chat/QuickChips";
 import { useChat } from "@/hooks/useChat";
+import { useWeekTasks } from "@/hooks/useWeekPlan";
 import { USE_MOCK } from "@/lib/config";
 import { tabLabel, withObjectParticle, type AppView } from "@/lib/navigation";
 import { useUiStore } from "@/stores/ui-store";
@@ -24,23 +26,34 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const [draft, setDraft] = useState("");
   const isEmpty = messages.length === 0 && !isWaiting;
 
+  // 이번 주 첫 미완료 작업으로 "○○ 끝냈어" 칩을 만든다 (레일과 같은 캐시).
+  const { data: weekTasks } = useWeekTasks();
+  const nextTask = weekTasks?.find((t) => t.status === "todo" || t.status === "partial");
+  const doneChip = nextTask ? `${nextTask.title} 끝냈어` : undefined;
+
+  // 다람쥐가 머리줄 위로 넘쳐 보이도록 카드는 잘라내지 않는다 (대화 목록은 자체 스크롤)
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-lg border border-line bg-card">
+    <div className="flex h-full flex-col rounded-lg border border-line bg-card">
       <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <h2 className="text-[15.5px] font-bold">아이모와 대화</h2>
+        <h2 className="flex-none text-[15.5px] font-bold">아이모와 대화</h2>
         {USE_MOCK ? (
-          <span className="rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
+          <span className="flex-none rounded-full bg-pending-bg px-2 py-0.5 text-[11px] text-muted" title="백엔드 대신 Mock 응답을 쓰고 있어요">
             Mock
           </span>
         ) : null}
         {isPanel ? (
-          <span className="rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
+          <span className="flex-none rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
+        <PetLane
+          className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch"
+          activityKey={`${messages.length}:${draft}`}
+          thinking={isWaiting}
+        />
         {!isPanel && !railOpen ? (
           <button
             type="button"
             onClick={() => setRailOpen(true)}
-            className="ml-auto hidden items-center gap-1.5 rounded-full border border-lav bg-card px-3 py-1.5 text-[13px] text-violet-deep hover:bg-lav-soft/45 desk:inline-flex"
+            className="hidden flex-none items-center gap-1.5 rounded-full border border-lav bg-card px-3 py-1.5 text-[13px] text-violet-deep hover:bg-lav-soft/45 desk:inline-flex"
           >
             <PanelRight size={16} strokeWidth={1.8} aria-hidden="true" />
             이번 주 계획 보기
@@ -54,7 +67,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
           <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
         </div>
       ) : (
-        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} />
+        <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} onAsk={send} />
       )}
 
       <div className="border-t border-line px-3 pb-3 pt-2">
@@ -96,7 +109,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
             <ArrowUp size={20} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </form>
-        <QuickChips onPick={send} disabled={isWaiting} />
+        <QuickChips onPick={send} disabled={isWaiting} leading={doneChip} />
       </div>
     </div>
   );
