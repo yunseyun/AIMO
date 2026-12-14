@@ -6,6 +6,7 @@ import { useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult 
 import { Target } from "lucide-react";
 import { btn } from "@/components/common/button-styles";
 import { EmptyState } from "@/components/common/EmptyState";
+import { SeedDataButton } from "@/components/common/SeedDataButton";
 import { useChat } from "@/hooks/useChat";
 import { useSemester } from "@/hooks/useSemester";
 import { getGoals, getRoadmap, updateGoal } from "@/lib/api/tasks";
@@ -57,7 +58,11 @@ export function GoalsPanel() {
           </button>
         </div>
       ) : goals.data.length === 0 ? (
-        <EmptyState title="아직 정한 목표가 없어요" hint="채팅에서 이번 학기 목표를 말해 주면 함께 정리해요." />
+        <EmptyState
+          title="아직 정한 목표가 없어요"
+          hint="채팅에서 이번 학기 목표를 말해 주면 함께 정리해요."
+          action={<SeedDataButton />}
+        />
       ) : (
         goals.data.map((g, i) =>
           editingId === g.id ? (
