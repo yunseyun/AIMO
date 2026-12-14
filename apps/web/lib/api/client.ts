@@ -1,4 +1,5 @@
-import { API_URL } from "@/lib/config";
+import { API_URL, AUTH_REQUIRED } from "@/lib/config";
+import { getAccessToken, supabase } from "@/lib/supabase";
 import type { ApiErrorBody } from "@/types/api";
 
 /** 서버가 돌려준 오류. status로 401·404·409·422를 구분해 화면에서 처리한다. */
@@ -16,9 +17,11 @@ const FALLBACK_DETAIL = "요청을 처리하지 못했어요. 잠시 뒤 다시 
 
 /**
  * FastAPI 호출 공통 함수. JSON을 주고받고, 오류는 ApiError로 던진다.
- * TODO: Supabase 로그인 연동 후 Authorization: Bearer <JWT> 헤더를 붙인다.
+ * 실제 서버를 쓸 때는 Supabase 로그인 토큰을 Authorization: Bearer 헤더로 붙인다.
+ * 401(로그인 만료·잘못된 토큰)이면 로그아웃시켜 로그인 화면으로 보낸다 (AuthGate가 처리).
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const token = AUTH_REQUIRED ? await getAccessToken() : null;
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -26,6 +29,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
@@ -41,6 +45,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     } catch {
       // 본문이 JSON이 아니면 기본 문구를 쓴다.
     }
+    if (res.status === 401 && AUTH_REQUIRED) void supabase().auth.signOut({ scope: "local" });
     throw new ApiError(res.status, detail);
   }
 
