@@ -17,7 +17,8 @@ import type { Roadmap, Task } from "@/types/api";
 
 /**
  * 로드맵 패널 (가이드 §4.5 "로드맵"). 목표마다 GET /goals/{id}/roadmap.
- * - 진행 중 단계 = 완료(done)가 아닌 첫 마일스톤. 그 단계만 작업 목록을 펼치고 [AI에게 이 단계 수정 요청]을 둔다.
+ * - 진행 중 단계 = 완료(done)가 아닌 첫 마일스톤. [AI에게 이 단계 수정 요청]은 그 단계에만 둔다.
+ * - 작업이 연결된 단계는 진행 중이 아니어도 작업을 펼친다 (이번 주에 다음 단계 작업을 미리 할 수 있다).
  * - 라벨은 month_index 기준 "N개월 차" (날짜가 아니라 목표 안의 상대 순서).
  * - 목표 우선순위는 Goal에 없는 필드라 표시하지 않는다 (가이드 §8).
  * - 작업 체크는 레일과 같은 실행 기록(POST /tasks/{id}/progress)이고, 로드맵·레일·부하가 함께 갱신된다.
@@ -166,27 +167,26 @@ function GoalRoadmap({
                     </p>
                   ) : null}
 
-                  {active ? (
-                    <>
-                      {m.tasks.length ? (
-                        <ul className="mt-1.5">{m.tasks.map(renderTask)}</ul>
-                      ) : (
-                        <p className="mt-1 text-[12.5px] text-faint">
-                          이번 주 작업은 다음 계획 때 가용 시간 안에서 함께 만들어요
-                        </p>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onAsk(`${goal.title}의 ${m.month_index}개월 차 "${m.title}" 단계를 수정하고 싶어`)}
-                        disabled={chatBusy}
-                        className={cn(btn.ghost, "mt-2 w-full")}
-                      >
-                        AI에게 이 단계 수정 요청
-                      </button>
-                    </>
+                  {/* 작업이 연결된 단계는 진행 중이 아니어도 작업을 보여준다 (이번 주에 다음 단계 작업을 미리 할 수 있다) */}
+                  {m.tasks.length ? (
+                    <ul className="mt-1.5">{m.tasks.map(renderTask)}</ul>
+                  ) : active ? (
+                    <p className="mt-1 text-[12.5px] text-faint">
+                      이번 주 작업은 다음 계획 때 가용 시간 안에서 함께 만들어요
+                    </p>
                   ) : done ? null : (
                     <p className="mt-1 text-[12.5px] text-faint">구체적인 작업은 이 단계가 가까워지면 만들어요</p>
                   )}
+                  {active ? (
+                    <button
+                      type="button"
+                      onClick={() => onAsk(`${goal.title}의 ${m.month_index}개월 차 "${m.title}" 단계를 수정하고 싶어`)}
+                      disabled={chatBusy}
+                      className={cn(btn.ghost, "mt-2 w-full")}
+                    >
+                      AI에게 이 단계 수정 요청
+                    </button>
+                  ) : null}
                 </div>
               </li>
             );
