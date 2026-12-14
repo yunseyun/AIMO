@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { LogOut } from "lucide-react";
 import { AcornIcon } from "@/components/common/icons";
+import { AUTH_REQUIRED } from "@/lib/config";
 import { cn } from "@/lib/cn";
+import { supabase } from "@/lib/supabase";
 
 interface AppHeaderProps {
   /** 예: "2026년 2학기 · 3주 차". 서버의 현재 학기에서 만든다. 없으면 표시하지 않는다. */
@@ -11,7 +14,7 @@ interface AppHeaderProps {
   acornBalance?: number;
 }
 
-/** 헤더: 글자 로고 · 태그라인 · 학기 · 도토리 (AIMO_frontend_guide.md §2.1) */
+/** 헤더: 글자 로고 · 태그라인 · 학기 · 도토리 · 로그아웃(실제 서버 모드) (AIMO_frontend_guide.md §2.1) */
 export function AppHeader({ semesterLabel, acornBalance }: AppHeaderProps) {
   // 도토리가 늘었을 때만 배지를 한 번 튀게 한다(처음 불러올 때·회수될 때는 그대로).
   const [prevBalance, setPrevBalance] = useState(acornBalance);
@@ -50,6 +53,18 @@ export function AppHeader({ semesterLabel, acornBalance }: AppHeaderProps) {
               <span className="sr-only">개</span>
             </span>
           </span>
+        ) : null}
+        {AUTH_REQUIRED ? (
+          <button
+            type="button"
+            // 로그아웃하면 AuthGate가 캐시를 비우고 로그인 화면으로 보낸다
+            onClick={() => void supabase().auth.signOut()}
+            className="inline-flex items-center gap-1 rounded-full px-2 py-1.5 text-[13px] text-muted hover:bg-milk hover:text-ink"
+          >
+            <LogOut size={16} strokeWidth={1.8} aria-hidden="true" />
+            <span className="hidden desk:inline">로그아웃</span>
+            <span className="sr-only desk:hidden">로그아웃</span>
+          </button>
         ) : null}
       </div>
     </header>

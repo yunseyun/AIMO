@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PanelRight, X } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppTabs } from "@/components/layout/AppTabs";
+import { ServerWaitNotice } from "@/components/layout/ServerWaitNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
 import { WeeklyRail } from "@/components/rail/WeeklyRail";
 import { tabLabel, viewFromPathname, type AppView, type PanelView } from "@/lib/navigation";
@@ -66,6 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-dvh flex-col">
       <AppHeader semesterLabel={semester.data} acornBalance={rewards.data?.balance} />
       <AppTabs />
+      <ServerWaitNotice />
 
       <main className="relative min-h-0 flex-1 overflow-x-clip px-3 py-3 desk:px-4 desk:py-4">
         <div className="relative h-full">
