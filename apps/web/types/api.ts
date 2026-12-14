@@ -244,17 +244,25 @@ export interface RewardTransaction {
   id: number;
   reward_type: RewardType;
   target_id: number;
-  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null */
+  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null. 서버 응답에는 아직 없다(B1 요청 중) → null */
   cause_event_id: number | null;
   minutes_delta: number;
   acorn_delta: number;
   created_at: string;
 }
 
-/**
- * GET /rewards (초안). api-spec에 응답 형식이 없어 프론트가 제안한 형식이다 — B1 합의 필요.
- * history는 최신 거래가 먼저 온다.
- */
+/** GET /rewards 서버 응답 (apps/api RewardsOut). history는 최신 거래가 먼저 온다. */
+export interface RewardsOut {
+  /** 도토리 잔액 */
+  acorns: number;
+  /** 보상 자격이 있는 완료 작업의 예상 분 누적 */
+  task_minutes: number;
+  /** 다음 도토리로 넘어가지 못한 분 (task_minutes % 30) */
+  carry_minutes: number;
+  history: (Omit<RewardTransaction, "cause_event_id"> & { cause_event_id?: number | null })[];
+}
+
+/** 화면에서 쓰는 도토리 정보. getRewards()가 RewardsOut을 이 형태로 바꿔 준다. */
 export interface Rewards {
   balance: number;
   /** 다음 작업 도토리까지 남은 예상 분. 지급 기준(30분)은 서버 설정값이라 화면에서 계산하지 않는다. */

@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -50,12 +50,14 @@ function applyTaskReward(task: Task, wasDone: boolean, causeEventId: number) {
 }
 
 /** GET /rewards (초안 — 응답 형식은 프론트 제안, B1 합의 필요) */
-export async function mockGetRewards(): Promise<Rewards> {
+export async function mockGetRewards(): Promise<RewardsOut> {
   await mockSleep(200, 400);
   const r = mockDb().rewards;
+  // 서버(RewardsOut)와 같은 형식. cause_event_id는 서버에 아직 없지만 Mock은 화면 확인용으로 담아 둔다.
   return clone({
-    balance: r.balance,
-    minutes_to_next_acorn: MOCK_ACORN_MINUTES - (r.taskMinutesTotal % MOCK_ACORN_MINUTES),
+    acorns: r.balance,
+    task_minutes: r.taskMinutesTotal,
+    carry_minutes: r.taskMinutesTotal % MOCK_ACORN_MINUTES,
     history: r.history,
   });
 }

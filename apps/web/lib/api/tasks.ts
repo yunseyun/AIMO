@@ -11,7 +11,7 @@ import {
   mockPostProgress,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Goal, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, Task, TaskQuery } from "@/types/api";
+import type { Goal, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
@@ -69,8 +69,18 @@ export function getLoad(weekStart?: string): Promise<Load> {
   return apiFetch<Load>(`/load${weekStart ? `?week_start=${weekStart}` : ""}`);
 }
 
-/** GET /rewards — 도토리 잔액과 지급 이력 (초안. 응답 형식은 프론트 제안, B1 합의 필요) */
-export function getRewards(): Promise<Rewards> {
-  if (USE_MOCK) return mockGetRewards();
-  return apiFetch<Rewards>("/rewards");
+/**
+ * 작업 도토리 지급 기준: 완료한 작업의 예상 분 누적 30분마다 1개 (open-decisions #5, apps/api MINUTES_PER_ACORN).
+ * 서버 응답에 "다음 도토리까지 남은 분"이 없어 화면에서 계산한다. 서버가 그 값을 주면 이 상수는 지운다.
+ */
+const MINUTES_PER_ACORN = 30;
+
+/** GET /rewards — 도토리 잔액과 지급 이력. 서버 응답(RewardsOut)을 화면용 형태로 바꾼다. */
+export async function getRewards(): Promise<Rewards> {
+  const out = USE_MOCK ? await mockGetRewards() : await apiFetch<RewardsOut>("/rewards");
+  return {
+    balance: out.acorns,
+    minutes_to_next_acorn: MINUTES_PER_ACORN - out.carry_minutes,
+    history: out.history.map((h) => ({ ...h, cause_event_id: h.cause_event_id ?? null })),
+  };
 }

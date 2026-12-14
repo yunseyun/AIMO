@@ -17,7 +17,8 @@ interface RewardCardProps {
 
 /**
  * 보상 카드 (가이드 §4.3 보조 카드). 작업 카드 아래에 붙는다.
- * GET /rewards(초안)의 거래 중 이 완료 기록(cause_event_id)이 만든 거래를 찾아 보여준다.
+ * GET /rewards의 거래 중 이 완료 기록(cause_event_id)이 만든 거래를 찾아 보여준다.
+ * 서버 이력에 cause_event_id가 아직 없어서, 없을 때는 이 작업의 가장 최근 지급 거래를 쓴다.
  * - 도토리를 받았으면 "도토리 +N" 칩
  * - 작업 도토리는 예상 분을 누적해 지급하므로 0개일 수 있다 → 다음 도토리까지 남은 시간을 안내
  * - 거래가 없으면(계획 밖 작업 등) 카드를 그리지 않는다. 이유를 추측해 쓰지 않는다.
@@ -33,9 +34,11 @@ export function RewardCard({ task, eventId }: RewardCardProps) {
   const causeId = eventId ?? progress.data?.at(-1)?.id;
 
   if (!rewards.data || causeId === undefined) return null;
-  const tx = rewards.data.history.find(
-    (h) => h.reward_type === "task" && h.target_id === task.id && h.cause_event_id === causeId,
-  );
+  const taskTx = rewards.data.history.filter((h) => h.reward_type === "task" && h.target_id === task.id);
+  // 서버 이력에 cause_event_id가 아직 없으면 이 작업의 가장 최근 지급 거래로 찾는다 (이력은 최신순)
+  const tx = taskTx.some((h) => h.cause_event_id !== null)
+    ? taskTx.find((h) => h.cause_event_id === causeId)
+    : taskTx.find((h) => h.minutes_delta > 0);
   if (!tx) return null;
 
   const chip = "inline-flex items-center gap-1 rounded-full px-2.5 py-[3px] text-[12px] leading-[1.4]";
