@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.config import get_settings
@@ -10,6 +11,20 @@ _connect_args = {"prepare_threshold": None} if _url.startswith("postgresql") els
 
 engine = create_async_engine(_url, connect_args=_connect_args, pool_pre_ping=True)
 SessionLocal = async_sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+def enable_sqlite_foreign_keys(sync_engine) -> None:
+    """SQLite는 기본적으로 외래 키를 검사하지 않는다."""
+
+    @event.listens_for(sync_engine, "connect")
+    def _fk_on(dbapi_conn, _record):
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+if _url.startswith("sqlite"):
+    enable_sqlite_foreign_keys(engine.sync_engine)
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:

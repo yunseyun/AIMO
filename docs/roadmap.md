@@ -44,26 +44,28 @@
 
 기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
 
-현재 구현 범위: **백엔드 앱 기반(#12), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23), 채팅 UI·Mock `/chat`(#38).**
+현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), 대화 저장(#48), `GET /me`(#50), 달성 확인(#52), 도토리 보상(#54), 주간 회고(#56), 재계획 되돌리기(#58), 보관/복원(#60), 대화 삭제(#62), 학기 수정(#64), 배포 설정·격리 테스트(#66), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23), 채팅 UI·Mock `/chat`(#38).**
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
 | FastAPI 앱·`/health`·CORS·설정 | 완료 | #12 — `app/main.py`, `config.py`, `db/session.py` (Alembic은 별도) |
-| Supabase 프로젝트·DB 연결·Alembic | 미구현 | |
-| 인증 (Supabase JWT 검증) | 미구현 | |
-| 학기(Semester) 관리 | 미구현 | |
-| 목표·마일스톤·작업 저장/조회, 로드맵 | 미구현 | |
-| 실행 기록(완료·부분·미루기·건너뛰기) | 미구현 | |
-| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 미구현 | |
-| 재계획(조정안 → 승인/거절 → 이력) | 미구현 | 핵심 마일스톤(Phase 5) |
-| 대화(Conversation/Message) 저장 | 미구현 | B2 `/chat`과 함께 |
-| 기억(Memory) | 미구현 | 진술/추론 구분 |
-| 회고(Review) 수치 계산 | 미구현 | |
-| 보상(Reward) · 멱등 지급 | 미구현 | |
-| 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 미구현 | |
-| 배포 (Render + Supabase) | 미구현 | |
+| Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
+| 인증 (Supabase JWT 검증) | 완료 | #14 — `deps.get_current_user_id`, 첫 인증 시 `User` 생성. 실제 Supabase 프로젝트 토큰(ES256·JWKS)으로 검증 완료 — 정상 토큰 통과, 서명 변조·형식 오류 토큰 거부 |
+| 현재 사용자 (`GET /me`) | 완료 | #50 — `{id, name}` |
+| 학기(Semester) 관리 | 완료 | #17 — `POST /semesters`, `GET /semesters/current`. #64 — 학기 수정 `PATCH /semesters/{id}`(범위 벗어난 할 일은 `409` + `affected`) |
+| 목표·마일스톤·작업 저장/조회, 로드맵 | 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. `feat/goal-edit` — `PATCH /goals/{id}`, `POST /goals/{id}/milestones`, `PATCH /milestones/{id}`. #52 — 달성 확인 `POST /milestones/{id}/complete`, `POST /goals/{id}/complete`. #60 — 보관/복원 `POST /{goals|milestones|tasks}/{id}/archive`·`/restore`(PR #21 초안 형식) |
+| 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. #54 — 도토리 지급·회수 연동 |
+| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
+| 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. #58 — 승인 후 되돌리기 `POST /proposals/{id}/revert`(PR #21 초안 형식) |
+| 대화(Conversation/Message) 저장 | 완료 | #48 — `GET /conversations`, `GET /conversations/{id}/messages`, B2용 `conversation_service`(대화 시작·메시지 저장·최근 메시지·확인 중 조정안). #62 — `DELETE /conversations/{id}`. `/chat` 라우터는 B2 |
+| 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
+| 회고(Review) 수치 계산 | 완료 | #56 — `POST /reviews/weekly`, `GET /reviews/weekly?week=`. 실행일 기준 작업별 최신 기록 집계, B2용 `set_narrative`, 회고 도토리 3개 |
+| 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개 |
+| B2 도구용 서비스 함수 목록 | 완료 | #68 — `docs/b1-service-functions.md` (입력·반환·오류·승인 구분, 가짜 도구 대응표) |
+| 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
+| 배포 (Render + Supabase) | 부분 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). #77 — Supabase DB 연결·마이그레이션 적용·저장 확인, 전체 테이블 RLS 활성화. Render 서비스 생성은 미진행 |
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
 
@@ -87,16 +89,16 @@
 | 영역 | 상태 |
 |---|---|
 | Next.js 프로젝트·기본 레이아웃·채팅 UI | 완료 — 프로젝트 초기화·디자인 토큰·레이아웃 뼈대(헤더·탭·채팅/레일/패널 전환·모바일)(#23). 채팅 UI(메시지·입력 중 표시·실패 다시 보내기·한글 조합 Enter·스크롤·빠른 칩)와 Mock `/chat`(#38). 실제 `/chat` 연결은 B2 준비 후 |
-| 이번 주 계획 레일 | 완료(Mock) — 부하 박스(`GET /load`)·목표별 작업(`GET /tasks`)·원형 체크(`POST /tasks/{id}/progress`)·실행 취소(초안 API)·"○○ 끝냈어" 빠른 칩. 이번 주 도토리 n/m은 보상 API 확정 후 |
-| 목표 카드·로드맵 탭·작업/승인 카드 | 미구현 |
+| 이번 주 계획 레일 | 완료(Mock) — 부하 박스(`GET /load`)·목표별 작업(`GET /tasks`)·원형 체크(`POST /tasks/{id}/progress`)·실행 취소(초안 API)·"○○ 끝냈어" 빠른 칩(#72). 이번 주 도토리 n/m은 보상 API 확정 후 |
+| 목표 카드·로드맵 탭·작업/승인 카드 | 진행 중(Mock) — 작업 카드(`task_card`: 완료·미루기·시간 변경 요청·실행 취소)·보상 카드·조정안 카드(`replan_card`: 지금/승인 후 표·승인·거절·409 안내·되돌리기)·부하 박스 [조정안 보기]·로드맵 탭(`GET /goals/{id}/roadmap`: 단계 타임라인·진행 중 단계 작업 체크·[AI에게 이 단계 수정 요청]) 완료. 목표 탭(목표 카드·수정)은 다음 PR (#82) |
 | 기억 패널·회고 화면·설정 | 미구현 |
-| 다람쥐·도토리 UI | 미구현 |
+| 다람쥐·도토리 UI | 진행 중 — 헤더 도토리 배지(`GET /rewards`)·학기·주 차 표시. 다람쥐 길을 채팅 머리줄로 옮김(방석에서 잠 → 채팅하면 길을 돌아다니고 15초 뒤 방석으로). 끌어 옮기기·말풍선·도토리 주기는 미구현 (#82) |
 
 ## 운영 전 반드시 처리할 것
 
-- [ ] 인증을 Supabase JWT 검증으로 구현하고, 인증 없는 접근 `401` 테스트 추가
-- [ ] Alembic 마이그레이션 적용 (스키마 변경은 마이그레이션으로만)
+- [x] 인증을 Supabase JWT 검증으로 구현하고, 인증 없는 접근 `401` 테스트 추가 (#14)
+- [x] Alembic 마이그레이션 적용 (스키마 변경은 마이그레이션으로만) — `render.yaml` 시작 명령에서 `alembic upgrade head` (#66)
 - [ ] `ENABLE_DEV_ROUTES=false`, `CORS_ORIGINS`를 실제 프론트 도메인으로 제한
-- [ ] 다중 사용자 데이터 격리 테스트
+- [x] 다중 사용자 데이터 격리 테스트 — `tests/test_isolation.py`: ID 경로 31개 다른 사용자 `404` + 원본 불변, 목록·집계 격리 (#66)
 - [ ] AI 요청 로그·사용자별 요청 한도·에러 모니터링
 - [ ] DB 백업, 개인정보·기억 삭제 처리
