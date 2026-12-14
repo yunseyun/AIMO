@@ -97,6 +97,30 @@ h3 {
   animation: panel-content-in 0.42s var(--ease-aimo) both;
 }
 
+/* 새 메시지: 아래에서 8px 올라오며 페이드 0.38s (§1.4) */
+@keyframes message-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@utility animate-message-rise {
+  animation: message-rise 0.38s var(--ease-aimo) both;
+}
+
+/* 입력 중 점 3개 */
+@keyframes typing-blink {
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@utility animate-typing-blink {
+  animation: typing-blink 1s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
