@@ -8,15 +8,22 @@ import {
   mockGetRewards,
   mockGetTask,
   mockGetTasks,
+  mockUpdateGoal,
   mockPostProgress,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Goal, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
+import type { Goal, GoalUpdate, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
   if (USE_MOCK) return mockGetGoals();
   return apiFetch<Goal[]>("/goals");
+}
+
+/** PATCH /goals/{id} — 제목·설명·완료 기준 수정 (초안). 마감·우선순위는 이 경로에서 바꾸지 않는다. */
+export function updateGoal(id: number, patch: GoalUpdate): Promise<Goal> {
+  if (USE_MOCK) return mockUpdateGoal(id, patch);
+  return apiFetch<Goal>(`/goals/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 }
 
 /** GET /goals/{id}/roadmap — 목표·월별 마일스톤·마일스톤별 작업·마일스톤 미연결 작업 (보관한 항목 제외) */

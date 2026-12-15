@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
+import type { Goal, GoalUpdate, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -66,6 +66,22 @@ export async function mockGetRewards(): Promise<RewardsOut> {
 export async function mockGetGoals(): Promise<Goal[]> {
   await mockSleep(200, 400);
   return clone(mockDb().goals);
+}
+
+/** PATCH /goals/{id} — 보낸 필드만 수정. 다른 필드·빈 제목은 422 (apps/api GoalUpdate) */
+export async function mockUpdateGoal(id: number, patch: GoalUpdate): Promise<Goal> {
+  await mockSleep(300, 600);
+  const goal = mockDb().goals.find((g) => g.id === id);
+  if (!goal) throw new ApiError(404, "목표를 찾을 수 없어요.");
+  const allowed = ["title", "description", "completion_criteria"];
+  if (Object.keys(patch).some((k) => !allowed.includes(k))) {
+    throw new ApiError(422, "제목·설명·완료 기준만 수정할 수 있습니다.");
+  }
+  if (patch.title !== undefined && (patch.title === null || patch.title.length < 1 || patch.title.length > 200)) {
+    throw new ApiError(422, "목표 제목은 1~200자로 적어 주세요.");
+  }
+  Object.assign(goal, patch);
+  return clone(goal);
 }
 
 /** GET /goals/{id}/roadmap */
