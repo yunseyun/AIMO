@@ -1,4 +1,5 @@
 import { ReplanCard } from "@/components/chat/cards/ReplanCard";
+import { SemesterCard } from "@/components/chat/cards/SemesterCard";
 import { TaskCard } from "@/components/chat/cards/TaskCard";
 import type { UiBlock } from "@/types/api";
 
@@ -38,6 +39,9 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
             );
           case "replan_card":
             return <ReplanCard key={key} proposalId={block.ref.proposal_id} onAsk={onAsk} chatBusy={chatBusy} />;
+          case "semester_card":
+            // 확정·취소 결과 카드는 따로 그리지 않는다. 위의 확인 카드가 최신 상태로 바뀌고, 결과는 답변 문구에 있다.
+            return block.ref.status === "pending" ? <SemesterCard key={key} data={block.ref} /> : null;
           default:
             return <PendingCard key={key} block={block} />;
         }

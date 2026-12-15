@@ -135,8 +135,9 @@ export const MOCK_SCENARIOS = {
   empty: "이번 주 작업 없음",
   nogoals: "목표 없음 (첫 사용)",
   fail: "작업마다 첫 체크는 네트워크 오류로 실패",
-  nosemester: "설정된 학기 없음 → 헤더에 학기 표시 안 함",
+  nosemester: "첫 사용(학기·목표·가용 시간 없음) → AI가 먼저 학기를 묻는다",
   upcoming: "다음 학기만 있음(개강 전)",
+  history: "지난 대화가 있는 상태 (mocks/chat.ts)",
 } as const;
 type Scenario = keyof typeof MOCK_SCENARIOS;
 
@@ -179,6 +180,10 @@ function applyScenario(db: MockDb, scenario: Scenario | null) {
       break;
     case "nosemester":
       db.semester = null;
+      db.goals = [];
+      db.milestones = [];
+      db.tasks = [];
+      db.availability = {};
       break;
     case "upcoming":
       db.semester = { id: 3, name: "2027년 1학기", start_date: addDays(week, 16), end_date: addDays(week, 16 + 15 * 7) };
