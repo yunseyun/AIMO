@@ -57,6 +57,31 @@ async def grant_achievement(db: AsyncSession, user_id: str, reward_type: str, ta
     return acorns
 
 
+def cause_event_id(reward_type: str, cause: str) -> int | None:
+    """기존 원장의 cause 문자열에서 작업 실행 이벤트 ID를 노출한다."""
+    prefix = "progress_event:"
+    if reward_type != "task" or not cause.startswith(prefix):
+        return None
+    value = cause[len(prefix):]
+    if not value or not value.isascii() or not value.isdigit():
+        return None
+    return int(value) or None
+
+
+async def task_completion_notice_locked(
+    db: AsyncSession, user_id: str, task_id: int, event_id: int,
+) -> str:
+    """호출자의 트랜잭션에서 실제 완료 거래만 읽어 안내한다. 새 보상은 지급하지 않는다."""
+    tx = await reward_repository.find_task_transaction(db, user_id, task_id, event_id)
+    if tx is None or tx.minutes_delta <= 0:
+        return ""
+    if tx.acorn_delta > 0:
+        return f"이번 완료로 도토리 {tx.acorn_delta}개를 받았어요."
+    if tx.acorn_delta == 0:
+        return f"이번 완료로 보상 시간 {tx.minutes_delta}분이 누적됐어요. 새로 지급된 도토리는 없어요."
+    return ""
+
+
 async def get_rewards(db: AsyncSession, user_id: str) -> RewardsOut:
     async with db.begin():
         user = await _user(db, user_id)
@@ -68,6 +93,7 @@ async def get_rewards(db: AsyncSession, user_id: str) -> RewardsOut:
             history=[
                 RewardHistoryItem(
                     id=tx.id, reward_type=t.reward_type, target_id=t.target_id,
+                    cause_event_id=cause_event_id(t.reward_type, tx.cause),
                     minutes_delta=tx.minutes_delta, acorn_delta=tx.acorn_delta, created_at=tx.created_at,
                 )
                 for tx, t in history

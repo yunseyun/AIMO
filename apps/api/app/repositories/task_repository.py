@@ -51,3 +51,12 @@ async def list_week_load_tasks(db: AsyncSession, user_id: str, week_start: date)
         Task.archived_at.is_(None),
     )
     return (await db.execute(stmt.order_by(Task.id))).scalars().all()
+
+
+async def list_active_chat_tasks(db: AsyncSession, user_id: str) -> Sequence[Task]:
+    """채팅 대상 후보는 본인 소유의 활성 목표에 속한 미보관 작업만 조회한다."""
+    stmt = _owned().where(
+        Goal.user_id == user_id, Goal.archived_at.is_(None), Goal.status == "active",
+        Task.archived_at.is_(None),
+    ).order_by(Task.id)
+    return (await db.execute(stmt)).scalars().all()

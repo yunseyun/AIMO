@@ -7,6 +7,7 @@ class RewardHistoryItem(BaseModel):
     id: int
     reward_type: str  # task · milestone · goal · weekly_review
     target_id: int
+    cause_event_id: int | None = None  # 작업 실행 기록 ID, 달성·회고는 null
     minutes_delta: int  # 작업 보상 누적 분의 증감 (달성·회고 보상은 0)
     acorn_delta: int  # 지급은 양수, 회수는 음수
     created_at: UtcDatetime

@@ -38,3 +38,16 @@ async def list_history(db: AsyncSession, user_id: str) -> Sequence[tuple[RewardT
         .order_by(RewardTransaction.id.desc())
     )
     return (await db.execute(stmt)).all()
+
+
+async def find_task_transaction(
+    db: AsyncSession, user_id: str, task_id: int, event_id: int,
+) -> RewardTransaction | None:
+    """본인의 정확한 작업·실행 이벤트에서 발생한 거래만 조회한다 (지급하지 않음)."""
+    stmt = (
+        select(RewardTransaction)
+        .join(RewardTarget, RewardTransaction.reward_target_id == RewardTarget.id)
+        .where(RewardTarget.user_id == user_id, RewardTarget.reward_type == "task",
+               RewardTarget.target_id == task_id, RewardTransaction.cause == f"progress_event:{event_id}")
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()

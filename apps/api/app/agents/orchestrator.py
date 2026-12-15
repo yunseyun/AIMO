@@ -339,6 +339,20 @@ class AgentOrchestrator:
                 AgentErrorCode.INVALID_FINAL_RESPONSE,
             )
 
+        # 실제 DB 조회 결과에 있는 작업 ID만 카드로 전달한다. LLM의 임의 ID는 사용하지 않는다.
+        from .task_chat import task_block
+        blocks = [b for b in final_response.ui_blocks if b.type != "task_card"]
+        seen: set[int] = set()
+        for result in results:
+            if result.tool_name != "get_weekly_tasks" or result.status != "success" or not result.data or result.data.get("mock") is not False:
+                continue
+            for task in result.data.get("tasks", []):
+                task_id = task.get("id") if isinstance(task, dict) else None
+                if type(task_id) is int and task_id > 0 and task_id not in seen:
+                    blocks.append(task_block(task_id))
+                    seen.add(task_id)
+        final_response = final_response.model_copy(update={"ui_blocks": blocks})
+
         # ------------------------------------------
         # 3-14. Mock 데이터 표시
         # ------------------------------------------
@@ -356,6 +370,7 @@ class AgentOrchestrator:
                     "[테스트용 데이터]\n"
                     + final_response.content
                 ),
+                ui_blocks=final_response.ui_blocks,
             )
 
         # ------------------------------------------
@@ -589,7 +604,7 @@ class AgentOrchestrator:
             return self._run_planner_turn(
                 user_id=user_id,
                 context=original,
-                reference_date=reference_date,
+                reference_date=max(reference_date, planning_input.semester_start) if planning_input else reference_date,
                 planning_input=planning_input,
             )
 
@@ -618,7 +633,7 @@ class AgentOrchestrator:
 
             # 날짜 또는 서버 제공 정보가 달라졌다면
             # 이전 검증 결과를 그대로 사용하지 않는다.
-            if reference_date != pending.request.reference_date:
+            if (max(reference_date, planning_input.semester_start) if planning_input else reference_date) != pending.request.reference_date:
 
                 return (
                     MessageResponse(
@@ -639,7 +654,7 @@ class AgentOrchestrator:
                     latest_request = build_planner_request(
                         original.state,
                         planning_input,
-                        reference_date=reference_date,
+                        reference_date=max(reference_date, planning_input.semester_start),
                     )
 
                 except (TypeError, ValueError):

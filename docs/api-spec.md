@@ -5,19 +5,22 @@ Swagger: `{API_URL}/docs`
 
 - **상태 열:** `확정` = 형식이 합의된 설계(예시 포함, 이 형식대로 구현한다) / `초안` = 설계 제안, 구현 전 F·B1·B2 합의 필요.
 - 실제 구현 진행 현황은 `docs/roadmap.md`.
+- 대화형 학기 설정·목표 초안 카드·확정 action·초안 상태 조회는 2026-12-14 온보딩 변경안이다. 아래에서 초안으로 표시한 계약은 아직 구현된 API가 아니며 F·B1·B2 합의 후 확정한다. 기존 확정 API는 유지한다.
 
 ## 공통
 
 - **인증** — `Authorization: Bearer <Supabase JWT>`를 사용한다. B1은 인증 정보에서 사용자를 확인한다. 다른 사용자의 리소스 ID를 보내면 `404`를 반환한다.
 - **데이터 형식** — 요청·응답은 UTF-8 JSON을 사용한다. 시간 길이는 정수 분으로 표현한다.
-- **ID와 날짜(초안)** — 사용자 ID는 UUID 문자열, 목표·마일스톤·작업·실행 기록·조정안·대화·메시지 ID는 정수다. 날짜는 `YYYY-MM-DD`, 발생 시각은 UTC의 ISO 8601 문자열(예: `2026-11-23T05:30:00Z`)로 반환한다. MVP에서 “이번 주”, “어제”는 한국 시간(`Asia/Seoul`)으로 해석한다.
+- **ID와 날짜(초안)** — 사용자 ID는 UUID 문자열, 목표·마일스톤·작업·실행 기록·조정안·대화·메시지 ID는 정수다. 온보딩 `draft_id`는 서버가 발급하는 불투명 문자열이다(초안). 날짜는 `YYYY-MM-DD`, 발생 시각은 UTC의 ISO 8601 문자열(예: `2026-11-23T05:30:00Z`)로 반환한다. MVP에서 “이번 주”, “어제”는 한국 시간(`Asia/Seoul`)으로 해석한다.
 - **주 기준(초안)** — `week_start`는 해당 주의 월요일 날짜다. 주간 조회에서 생략하면 이번 주 월요일을 사용한다. 작업 데이터의 `week_start: null`은 주 미배정이다. 월요일이 아닌 날짜를 `week_start`로 보내면 `422`를 반환한다.
 - **생략과 null(초안)** — `PATCH`에서 생략한 필드는 기존 값을 유지한다. 명시적인 `null`은 비우기를 허용한 필드에서만 받는다. 예를 들어 `deadline: null`은 마감 미정이고, `available_minutes: 0`은 가용 시간이 실제로 0분이라는 뜻이다.
 - **성공 응답(초안)** — 단건 조회·수정·승인·거절은 `200`과 JSON 객체, 목록 조회는 `200`과 JSON 배열을 반환한다. 목록이 비어 있으면 `[]`다. 생성은 `201`과 생성 결과를 반환한다. 본문 없는 삭제 성공은 `204`다. 로드맵·부하처럼 여러 값을 묶어 주는 조회는 각 절에 정의한 객체를 반환한다.
 - **오류** — `{"detail":"메시지"}` 형식을 사용한다. 입력 검증 오류(`422`)도 같은 형식이며, 메시지에 문제 필드 위치를 함께 적는다(예: `{"detail":"입력 값이 올바르지 않습니다. (tasks.0.week_start: week_start는 월요일 날짜여야 합니다.)"}`). 인증 실패는 `401`, 리소스 없음 또는 다른 사용자 소유는 `404`, 이미 처리한 요청이나 현재 상태와 충돌하는 요청은 `409`, 필드 값·날짜·참조 형식 오류는 `422`다. 예외로 학기 수정의 범위 충돌 `409`만 `detail`과 함께 영향받는 항목 `affected`를 반환한다([학기 수정](#patch-semestersid-초안) 참고).
-- **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 `POST /goals`를 호출한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적과 이번 주 가용 시간은 실행 기록 API와 `PUT /availability`로 바로 저장하고 [실행 취소]를 제공한다. 조정안에는 작업 재배치만 담는다(`docs/AIMO-S03-policy.md` 9번).
+- **승인 경계** — B2는 목표 초안을 먼저 보여주고 사용자가 확정한 뒤 B1의 목표 저장 기능을 호출한다. 대화형 온보딩 변경안에서는 학기도 `semester_card` 확정 후에만 생성·수정하고, `goal_card` 확정은 초안 ID를 기준으로 B1의 일괄 저장 서비스를 호출한다. 기존 단건 `POST /goals` 계약은 유지한다. 기존 계획의 재배치는 조정안을 먼저 생성하고 승인 후 반영한다. 사용자가 분명하게 보고한 작업 실적과 이번 주 가용 시간은 실행 기록 API와 `PUT /availability`로 바로 저장하고 [실행 취소]를 제공한다. 조정안에는 작업 재배치만 담는다(`docs/AIMO-S03-policy.md` 9번).
 
 ## 상태 값
+
+- `OnboardingDraft.status`(초안): `pending` · `saved` · `superseded` · `rejected`
 
 - `Task.status`: `todo` · `partial` · `done` · `postponed` · `skipped`
 - `Proposal.status`: `pending` · `approved` · `rejected` · `reverted`(승인 후 되돌리기)
@@ -38,9 +41,9 @@ Swagger: `{API_URL}/docs`
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
 | GET | `/me` | 현재 사용자 정보 `{"id":"8f14e45f-…","name":null}`. `id`는 Supabase 사용자 UUID, `name`은 아직 설정하지 않았으면 `null`. 첫 인증 요청 때 사용자 행을 만든다 | F | 초안 |
-| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409` | F | 초안 |
-| GET | `/semesters/current` | 현재 학기(종료일이 오늘 이후인 학기 중 시작일이 가장 빠른 학기). 없으면 `404` | F, B2 | 초안 |
-| PATCH | `/semesters/{id}` | 설정 화면에서 학기 수정. `{name?, start_date?, end_date?}` 중 보낸 필드만 수정한다. 아래 [학기 수정](#patch-semestersid-초안) 참고 | F | 초안 |
+| POST | `/semesters` | 학기 기간 설정 `{name, start_date, end_date}`. 기존 학기와 기간이 겹치면 `409`. 채팅 확정에서는 B1 서비스를 재사용한다. | F, B2 → B1 | 초안 |
+| GET | `/semesters/current` | 현재 학기(종료일이 오늘과 같거나 이후인 학기 중 시작일이 가장 빠른 학기). 없으면 `404` | F, B2 | 초안 |
+| PATCH | `/semesters/{id}` | 설정 화면 또는 채팅 확정으로 학기 수정. `{name?, start_date?, end_date?}` 중 보낸 필드만 수정한다. 아래 [학기 수정](#patch-semestersid-초안) 참고 | F, B2 → B1 | 초안 |
 
 ### 목표 · 로드맵
 
@@ -140,7 +143,9 @@ Swagger: `{API_URL}/docs`
 
 | 메서드 | 경로 | 설명 | 주 사용자 | 상태 |
 | --- | --- | --- | --- | --- |
-| POST | `/chat` | 사용자 메시지 처리, 실제 주간 작업 조회, 최근 대화 맥락 활용 및 메시지 저장. 현재 JSON 응답 지원. | F → B2 | 초안 (기본 연동 구현) |
+| POST | `/chat` | 사용자 메시지 처리, 실제 주간 작업 조회, 최근 대화 맥락 활용 및 메시지 저장. 온보딩 변경안에서는 `action` 및 초안 카드도 처리한다. 현재 JSON 응답 지원. | F → B2 | 초안 (기본 연동 구현) |
+| POST | `/chat/start` | 채팅 진입 시 학기·목표 상태를 확인하고 필요한 첫 AI 메시지 또는 후속 질문을 저장·반환한다. | F → B2 | 초안 (신규) |
+| GET | `/conversations/{id}/drafts/{draft_id}` | 학기·목표 초안의 최신 상태와 확정 결과 조회. | F | 초안 (신규) |
 | GET | `/conversations` | 대화 목록 | F | 초안 |
 | GET | `/conversations/{id}/messages` | 대화 기록 | F | 초안 |
 | DELETE | `/conversations/{id}` | 대화와 소속 메시지를 삭제한다. 아래 [대화 삭제](#delete-conversationsid-초안) 참고 | F | 초안 |
@@ -203,11 +208,11 @@ Swagger: `{API_URL}/docs`
 ```
 
 - 없거나 다른 사용자의 대화면 `404` `{"detail":"대화를 찾을 수 없습니다."}`.
-- 대화·메시지 생성 HTTP 경로는 없다. B2의 `/chat`이 `conversation_service`로 저장한다.
-  - `save_chat_turn(db, user_id, conversation_id, user_content=..., assistant_content=...)`: `/chat`에서 사용한다. 새 대화 생성, 사용자 메시지 저장, AI 응답 저장을 하나의 트랜잭션으로 처리한다. 저장 실패 시 전체 변경을 롤백한다.
+- 일반 대화·메시지 생성 HTTP 경로는 없다. B2의 `/chat` 및 신규 `/chat/start`가 B1의 `conversation_service` 등을 통해 저장한다.
+  - `save_chat_turn(db, user_id, conversation_id, user_content=..., assistant_content=...)`: `/chat`에서 사용한다. 새 대화 생성, 사용자 메시지 저장, AI 응답 저장을 하나의 트랜잭션으로 처리한다. 저장 실패 시 해당 메시지 저장 트랜잭션을 롤백한다. 변경안에서는 AI `ui_blocks`, 수집 상태 및 상태 버전을 함께 저장하도록 확장한다. 초안 확정과 업무 데이터의 저장은 별도의 B1 원자적 확정 서비스에서 처리하며, 메시지 저장이 실패해도 이미 확정된 초안을 중복 생성하지 않는다.
   - `start_conversation(db, user_id)`: 새 대화(`conversation_id: null`일 때)
   - `get_conversation(db, user_id, conversation_id)`: 요청한 대화가 사용자 소유인지 확인(아니면 `404`)
-  - `add_message(db, user_id, conversation_id, MessageCreate(role, content, ui_blocks))`: `role`은 `user`·`assistant`, `ui_blocks`의 `type`은 아래 `ui.type` 표의 7개만 허용한다.
+  - `add_message(db, user_id, conversation_id, MessageCreate(role, content, ui_blocks))`: `role`은 `user`·`assistant`, `ui_blocks`의 `type`은 아래 `ui.type` 표의 허용 타입만 사용한다(기존 7개, 변경안에서 `semester_card` 추가).
   - `list_messages(db, user_id, conversation_id, limit=N)`: 맥락용 최근 N개(오래된 순)
   - `set_pending_proposal(db, user_id, conversation_id, proposal_id | None)`: 확인 중인 조정안 지정·해제. 다른 사용자의 조정안이면 `404`
 
@@ -216,7 +221,8 @@ Swagger: `{API_URL}/docs`
 - 대화와 소속 메시지를 삭제하고 `204`를 반환한다. 없거나 다른 사용자 소유면 `404`다.
 - 기억 정책(`docs/service-policy.md`)에 따라 원본 대화 삭제와 기억 삭제는 별도 동작이다. 대화를 지워도 저장된 기억은 남고, 그 대화의 메시지를 가리키던 근거 참조(`evidence`의 `{"message_id"}`)만 제거한다.
 - 이 대화의 메시지 카드(`replan_card`)나 확인 중 참조(`pending_proposal_id`)가 가리키던 `pending` 조정안은 `rejected`로 바꾼다. 승인 카드가 대화 안에만 있어 삭제 후에는 사용자가 다시 볼 곳이 없기 때문이다. 거절과 같으므로 작업 배정은 그대로이고, 이미 기록한 가용 시간도 남는다.
-- 이미 반영한 목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
+- 변경안: 소속 AI 수집 상태와 학기·목표 초안은 삭제하거나 접근 불가 처리한다. 삭제한 대화의 초안은 확정할 수 없다. 재질문 전달 기록은 대화 참조를 `null`로 바꾸고 유지한다.
+- 이미 반영한 학기·목표·작업·실행 기록과 승인한 조정안은 그대로 유지한다.
 - 프론트는 삭제 전에 "대화 내용만 지워지고 계획과 기억은 남아요"를 안내하고, 확인하지 않은 조정안이 있으면 "아직 확인하지 않은 조정안은 거절돼요"를 함께 알린다.
 
 ### 주간 회고 API 상세 계약(초안)
@@ -287,9 +293,10 @@ Swagger: `{API_URL}/docs`
 - 성공하면 `201`과 `{"id":2,"name":"2026-2","start_date":"2026-09-01","end_date":"2026-12-20"}`를 반환한다. `GET /semesters/current`도 같은 객체를 `200`으로 반환한다.
 - 종료일은 시작일과 같거나 늦어야 한다. 어기면 `422`다.
 - 같은 사용자의 기존 학기와 하루라도 겹치면 저장하지 않고 `409`와 `{"detail":"기존 학기와 기간이 겹칩니다."}`를 반환한다. 바로 이어지는 학기(예: 12/20 종료 → 12/21 시작)는 허용한다.
-- **현재 학기:** 종료일이 오늘(한국 날짜) 이후인 학기 중 시작일이 가장 빠른 학기다. 학기 중에는 진행 중인 학기, 방학이나 학기 시작 전에는 다가오는 학기가 된다. 종료일 당일까지는 그 학기다. 해당 학기가 없으면 `404`와 `{"detail":"설정된 학기가 없습니다."}`를 반환한다.
+- **현재 학기:** 종료일이 오늘(한국 날짜)과 같거나 이후인 학기 중 시작일이 가장 빠른 학기다. 학기 중에는 진행 중인 학기, 방학이나 학기 시작 전에는 다가오는 학기가 된다. 종료일 당일까지는 그 학기다. 해당 학기가 없으면 `404`와 `{"detail":"설정된 학기가 없습니다."}`를 반환한다.
 - `POST /goals`는 같은 기준으로 현재 학기를 찾아 연결한다.
 - 학기 수정은 아래 `PATCH /semesters/{id}`를 따른다.
+- 변경안: 학기가 없더라도 채팅 진입은 가능하다. 채팅에서 학기를 수집하고 `semester_card`로 확인한 뒤 B2가 B1 서비스를 호출한다. 기존 학기의 기간이 동일하면 새로 만들지 않고 재사용한다. 미래 학기의 계획 기준일은 `max(오늘, 학기 시작일)`이며 학기 기간과 겹치는 주에만 초기 작업을 배정한다(Planner 연동 필요).
 
 ### PATCH /semesters/{id} (초안)
 
@@ -309,7 +316,7 @@ Swagger: `{API_URL}/docs`
 
 ### POST /goals
 
-사용자가 목표 초안을 확정하면 B2가 B1에 다음 요청을 보낸다.
+사용자가 목표 초안을 확정하면 B2가 B1에 다음 요청을 보낸다. 이 절은 기존 단일 목표 API 계약이다. 신규 채팅의 여러 목표 확정은 같은 `GoalCreate` 형식을 배열로 사용하되, B1 내부 일괄 확정 서비스에서 한 트랜잭션으로 처리한다. `POST /goals`를 목표별로 반복 호출하지 않는다.
 
 ```json
 {
@@ -577,7 +584,7 @@ Swagger: `{API_URL}/docs`
 | 502 | LLM 요청 또는 응답 처리 실패 |
 | 503 | AI 실행 모드 설정 오류 |
 
-아래의 목표 카드, 재계획 카드, 캐릭터 상태 및 SSE 응답 계약은 후속 기능 연동을 위한 설계이며 현재 기본 연동에서 모두 지원하는 것은 아니다.
+아래의 학기 카드, 목표 카드, action, 첫 AI 메시지, 재계획 카드, 캐릭터 상태 및 SSE 응답 계약은 후속 기능 연동을 위한 설계이며 현재 기본 연동에서 모두 지원하는 것은 아니다.
 
 
 
@@ -604,17 +611,157 @@ MVP 기본 방식이다. B2는 답변과 UI 블록을 함께 반환한다. 카�
 - `message_id`는 저장된 AI 응답 메시지의 ID다. 대화를 다시 열면 `GET /conversations/7/messages`가 같은 `content`와 `ui_blocks`를 반환한다.
 - `replan_card`는 저장된 `pending` 조정안을 가리킨다. 프론트는 `GET /proposals/12`로 상태·예상 영향을 읽어서 표시한다. 승인·거절 후에는 같은 ID를 다시 조회한다.
 - `mascot`은 캐릭터 상태 키를 담는 선택 필드다. 캐릭터 반응이 없으면 생략하거나 `null`이다. 값은 위 `mascot.state` 목록을 따른다.
-- 아직 저장하지 않은 목표 초안은 채팅 본문에 표시하고 사용자의 확정을 받는다. 저장 후 받은 `goal_id`로 목표 카드를 연다.
+- 변경안: 저장 전 학기·목표 초안은 각각 `semester_card`, `goal_card`의 `ref`에 표시용 데이터를 담는다. 실제 저장 후 동일한 `draft_id`의 `saved` 카드와 생성된 ID를 반환한다. 기존 단건 조회용 `goal_card`(`goal_id`)도 유지한다. 자세한 형식과 승인 절차는 아래 온보딩 계약을 따른다.
 
 | `ui.type` | `ref` 예시 | 프론트가 조회할 데이터 |
 | --- | --- | --- |
-| `goal_card` | `{"goal_id":1}` | `GET /goals/1` |
+| `semester_card` (신규 초안) | `{"draft_id":"s-7f3a","status":"pending","mode":"create","semester_id":null,"name":"2026 겨울방학","start_date":"2026-12-21","end_date":"2027-02-28"}` | `ref` 직접 표시; 최신 상태는 초안 조회 |
+| `goal_card` (신규 초안) | `{"draft_id":"d-7f3a","status":"pending","goals":[...]}` | `ref` 직접 표시; 최신 상태는 초안 조회 |
+| `goal_card` (확정 결과, 신규 초안) | `{"draft_id":"d-7f3a","status":"saved","goal_ids":[12]}` | `GET /goals/12` 등 |
+| `goal_card` (기존 단건) | `{"goal_id":1}` | `GET /goals/1` |
 | `roadmap` | `{"goal_id":1}` | `GET /goals/1/roadmap` |
 | `task_card` | `{"task_id":2}` | `GET /tasks/2` |
 | `replan_card` | `{"proposal_id":12}` | `GET /proposals/12` |
 | `memory_panel` | `{}` | `GET /memories` |
 | `review_panel` | `{"week_start":"2026-11-23"}` | `GET /reviews/weekly?week=2026-11-23` |
 | `calendar_view` | `{"view":"week","start":"2026-11-23"}` | `GET /calendar?view=week&start=2026-11-23` |
+
+### 대화형 온보딩 계약 (신규 초안)
+
+기존 JSON 채팅을 확장한다. 별도 `/start` 페이지 없이 채팅이 학기 확인 → 목표 질문 → Planner → 초안 확인으로 이어진다. B2는 LLM으로 정보를 수집하고, B1 서비스가 상태·권한·날짜·부하·저장을 검증한다. 현재 `ChatRequest`, `UiBlockType`, 서비스 함수에는 아래 신규 계약의 구현이 필요하다.
+
+#### POST /chat/start — 첫 AI 메시지 및 후속 질문
+
+```json
+{"conversation_id":null,"request_id":"4df579bf-bca5-4fce-a218-f7c07bb77318"}
+```
+
+- `conversation_id`는 기존 대화 ID 또는 `null`(새 대화)이다. `request_id`는 프론트가 진입 요청마다 생성하는 UUID로, 네트워크 재시도 때 동일한 값을 사용한다. B1에서 사용자·요청 ID 단위 중복 처리를 보장한다(신규 계약; 저장 방식은 후속 합의). 화면 렌더링마다 새 대화를 생성하지 않는다. 프론트는 기존 대화 목록/선택 ID를 먼저 확인한다.
+- 학기 없음: AI가 학기 이름·시작일·종료일을 묻는다. 정보가 유효하고 확인이 필요한 경우 기존 정보를 카드로 제시한다. 기존 학기·목표가 유효하고 재확인 사유가 없으면 추가 질문을 강제하지 않는다.
+- 목표 달성 직후 또는 이후 첫 접속/대화, 학기 종료 후 첫 접속/대화에서 미처리 재확인 사유를 검사한다. 여러 사유가 동시에 있으면 학기 종료를 우선하고 한 질문으로 합칠 수 있다. `OnboardingFollowup`과 실제 assistant 메시지를 함께 저장하며 동일 이벤트에 반복 질문하지 않는다. 진행 중인 다른 목표는 유지한다.
+- 이미 질문을 저장했거나 확정 대기 중이면 기존 메시지/초안 상태를 이용하고 중복 인사·카드를 생성하지 않는다. 다른 대화에 미처리 질문이 있는 경우 기존 대화로 이어갈 수 있게 한다. 일반 `/chat` 요청에서도 동일한 상태 검사를 사용한다.
+- 응답은 `200`과 `{"conversation_id":31,"assistant_message":...}`이다. 새로 생성한 또는 재시도로 동일하게 반환하는 메시지는 기존 `ChatResponse` 형식이고, 새로 표시할 메시지가 없으면 `assistant_message:null`이다. 첫 메시지는 가짜 사용자 발화 없이 실제 assistant 메시지로 저장한다. 기존 대화는 소유권을 검증한다.
+
+```json
+{
+  "conversation_id":31,
+  "assistant_message":{
+    "conversation_id":31,
+    "message_id":80,
+    "content":"안녕! 이번 학기가 언제부터 언제까지인지 알려줄래?",
+    "ui_blocks":[]
+  }
+}
+```
+
+#### POST /chat — 명시적 action
+
+기존 `conversation_id`와 비어 있지 않은 `message`는 유지한다. 선택 필드 `action`이 없으면 기존 자연어 채팅을 수행한다. action은 기존 대화 ID와 서버 초안 ID를 필요로 한다. 버튼은 메시지 문구와 독립적으로 action을 전달하고, B2는 LLM 분류를 거치지 않고 지정된 action을 처리한다.
+
+```json
+{
+  "conversation_id":31,
+  "message":"이대로 확정할게",
+  "action":{"type":"confirm_goal_draft","draft_id":"d-7f3a"}
+}
+```
+
+| `action.type` | 추가 필드 | 처리 |
+| --- | --- | --- |
+| `confirm_semester_draft` | `draft_id` | 서버 학기 초안 검증 후 생성·수정 또는 재사용 확정 |
+| `confirm_goal_draft` | `draft_id` | 서버 목표·계획 초안 검증 후 전체 일괄 저장 |
+| `revise_semester_draft` | `draft_id`, `changes` (`name?`, `start_date?`, `end_date?`) | 카드 수정값을 검증해 새 초안을 발급하고 다시 확인 요청 |
+| `revise_goal_draft` | `draft_id` | 기존 Goal Setting 수정 흐름으로 복귀; 수정 내용은 `message` 및 후속 대화로 수집 |
+| `reject_onboarding_draft` | `draft_id` | 초안 취소; 업무 데이터는 변경하지 않음 |
+
+- 수정이 유효하게 접수되면 기존 초안을 `superseded`로 닫고 다시 생성한 초안에는 새 `draft_id`를 발급한다. 취소 시 `rejected`로 닫는다. 유효하지 않은 수정 요청은 기존 초안을 닫지 않는다.
+- `message`는 사용자 대화 기록으로 저장하되, 확정의 기준은 action과 서버 초안이다. MVP에서는 카드의 명시적 확정 action만 실제 저장을 일으킨다. 자연어로 확정 의사를 말하면 카드를 안내하며 임의 저장하지 않는다. 기존 재계획 승인 정책에는 영향을 주지 않는다.
+- `changes`는 학기 초안 수정에만 사용하며, `null` 및 허용되지 않은 필드는 `422`다. 목표·계획 payload, 사용자 ID, 학기 ID를 확정 요청에서 다시 받지 않는다. 카드 표시 내용을 조작해도 저장에는 서버의 검증된 원본을 사용한다.
+
+#### semester_card — 학기 정보 확인
+
+AI가 대화로 `name`, `start_date`, `end_date`를 수집한다. 날짜 연도나 기간이 모호하면 다시 묻고 임의로 확정하지 않는다. 프론트는 날짜 입력 컨트롤 및 [수정] [확정]을 제공한다. 수정 내용은 `revise_semester_draft`로 먼저 검증받고 새 카드에서 확정한다.
+
+```json
+{
+  "type":"semester_card",
+  "ref":{
+    "draft_id":"s-7f3a",
+    "status":"pending",
+    "mode":"create",
+    "semester_id":null,
+    "name":"2026 겨울방학",
+    "start_date":"2026-12-21",
+    "end_date":"2027-02-28"
+  }
+}
+```
+
+- `mode`: `create`(신규), `update`(기존 학기 수정), `reuse`(기존 학기 확인). 신규이면 `semester_id:null`, 나머지는 실제 학기 ID다. `mode`는 서버가 결정한다. 기존 기간 변경은 `PATCH /semesters/{id}`의 영향 검증을 유지한다.
+- 저장 또는 재사용 확정 후에는 같은 `draft_id`로 `{"type":"semester_card","ref":{"draft_id":"s-7f3a","status":"saved","semester_id":2}}`를 반환하고 목표 질문으로 연결한다. 학기 카드 확정 후 현재 학기가 변경되었으면 이전 학기의 목표 초안은 그대로 확정하지 않는다.
+
+#### goal_card — 목표·마일스톤·주간 작업 확인
+
+Goal Setting과 Planner의 결과를 합쳐 검증한다. 여러 목표는 하나의 카드에서 검토한다. `goals[]`는 비어 있지 않은 기존 `GoalCreate` 객체 배열이다. 목표별 `milestone_index`는 각각 자기 `milestones` 배열의 0-based 인덱스다. 우선순위는 저장 필드가 아닌 별도 `metadata`(선택)의 계획용 참고 정보로만 전달한다. `metadata.priorities`가 있으면 `goals`와 같은 순서·길이를 사용하며 값은 표시용 문자열 또는 `null`이다.
+
+```json
+{
+  "type":"goal_card",
+  "ref":{
+    "draft_id":"d-7f3a",
+    "status":"pending",
+    "semester_id":2,
+    "goals":[{
+      "title":"토익 800점",
+      "description":null,
+      "completion_criteria":"공식 성적표 800점 이상",
+      "deadline":null,
+      "milestones":[{"title":"현재 실력 확인","month_index":1,"completion_criteria":"진단 모의고사 1회 응시"}],
+      "tasks":[{"title":"LC 모의고사 1회","est_minutes":90,"done_criteria":"1회분 풀고 오답 표시","milestone_index":0,"week_start":"2026-12-21"}]
+    }]
+  }
+}
+```
+
+- 목표·마일스톤·작업은 확정 전 업무 테이블에 저장하지 않는다. `OnboardingDraft`에 검증된 원본과 학기 스냅샷·계획 버전을 저장한다. 카드와 대화 상태도 영속 저장한다. 명확한 가용 시간 보고는 별개로 즉시 기록한다.
+- 기존 작업과 새 목표 전체의 작업량을 주차별로 합산하여 검증한다. `weekly_available_minutes`를 실제 주차의 `available_minutes`로 변환하고 `PUT /availability`와 동일한 B1 규칙(`source=chat`)을 적용한다. 불명확한 주차는 질문하며, AI 추정치를 확정값으로 저장하지 않는다. 가용 시간이 없다면 검증 불가를 표시하고, 계획 확정의 전제나 제약이 바뀌면 재검토한다. 기본 패턴·지난주 제안값 정책은 기존 규칙을 유지한다.
+- 확정 시 B1은 최신 학기·기간·계획 버전·부하를 검증한다. 목표 여러 개와 마일스톤·작업, 초안의 `saved` 상태 및 실제 ID 기록을 하나의 트랜잭션으로 저장한다. 기존 `create_goal()`의 단일 목표 트랜잭션을 반복 호출하지 않고 내부 저장 로직을 재사용하는 일괄 서비스를 추가한다. 같은 초안 재확정에는 최초 결과를 반환한다.
+- 성공 응답은 `200`의 기존 ChatResponse 형식이다. `goal_ids`는 초안의 `goals[]` 순서를 따른다. 프론트는 같은 `draft_id`의 기존 카드를 확정됨으로 갱신하고 목표 목록·로드맵·주간 작업·부하를 다시 조회한다. `roadmap`은 목표별로, `task_card`는 표시가 필요한 실제 작업 ID로 반환할 수 있다.
+
+```json
+{
+  "conversation_id":31,
+  "message_id":85,
+  "content":"목표와 첫 계획을 저장했어요.",
+  "ui_blocks":[
+    {"type":"goal_card","ref":{"draft_id":"d-7f3a","status":"saved","goal_ids":[12]}},
+    {"type":"roadmap","ref":{"goal_id":12}},
+    {"type":"task_card","ref":{"task_id":43}}
+  ]
+}
+```
+
+#### GET /conversations/{id}/drafts/{draft_id} — 최신 초안 상태 조회
+
+새로고침 후 과거 메시지 카드의 상태는 서버 초안에서 확인한다. `200` 응답은 다음 형식이다. `result`는 확정 전 `null`, 확정 후 `{"semester_id":2}` 또는 `{"goal_ids":[12]}`이다. `pending`인 경우에만 확인 버튼을 활성화하며, 조회 실패 시에는 비활성화한다. 카드 표시용 과거 payload는 메시지에 있으므로 이 API에서 다시 내려줄 필요는 없다.
+
+```json
+{"draft_id":"d-7f3a","kind":"goal","status":"saved","result":{"goal_ids":[12]}}
+```
+
+#### 온보딩 오류 및 재시도
+
+| 상태 | 처리 |
+| --- | --- |
+| 401 | 인증 필요 |
+| 404 | 다른 사용자 소유 또는 존재하지 않는 대화/초안/학기 |
+| 409 | 이미 대체·취소된 초안, 학기 범위 충돌, 상태 버전 충돌 또는 다시 검토가 필요한 현재 상태. 저장하지 않음 |
+| 422 | 잘못된 action, 필드·날짜·초안 종류·참조 값 |
+| 500 / 502 / 503 | 저장·AI 처리 실패 또는 실행 모드 설정 오류 |
+
+- 학기나 주차별 부하가 변경되어 계획 재확인이 필요하면 확정을 하지 않는다. 새 초안을 생성할 수 있으면 `200`과 새 `pending` 카드(이전 초안 `superseded`)를 반환하고, 생성할 수 없으면 `409`로 안내한다. 학기 수정의 영향 항목이 필요한 `409`는 기존 `affected` 오류 형식을 유지한다.
+- 동일한 `saved` 초안에 동일 종류의 확정 action을 재전송하면 새 목표를 만들지 않고 최초 결과 ID로 `200`을 반환한다. 메시지 전달 실패 후에도 초안의 상태와 결과를 조회하여 복구한다. 실제 저장 결과를 확인하기 전 성공 응답을 만들지 않는다.
+- 대화 상태 및 초안 저장은 `data-model.md` 7.1~7.3을 따른다. `AI_MODE=mock`도 동일한 action·카드·상태 계약을 사용한다. Mock 모드에서 실제 저장을 하지 않았다면 실제 ID나 저장 성공을 가장하지 않는다. 새 API와 스키마는 아직 설계안이다.
 
 ### 선택 응답 — text/event-stream
 

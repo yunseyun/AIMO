@@ -16,46 +16,51 @@ from app.utils.time import today_kst
 GOAL_NOT_FOUND = "목표를 찾을 수 없습니다."
 
 
+async def _insert_goal_locked(db: AsyncSession, user_id: str, semester_id: int, data: GoalCreate) -> tuple[Goal, list[Task]]:
+    """내부 저장 로직. 호출 서비스가 사용자 잠금과 트랜잭션을 소유한다."""
+    goal = Goal(
+        user_id=user_id,
+        semester_id=semester_id,
+        title=data.title,
+        description=data.description,
+        completion_criteria=data.completion_criteria,
+        deadline=data.deadline,  # 없으면 NULL. 학기 종료일을 자동으로 넣지 않는다
+    )
+    await goal_repository.add_all(db, [goal])
+
+    milestones = [
+        Milestone(goal_id=goal.id, title=m.title, month_index=m.month_index,
+                  completion_criteria=m.completion_criteria)
+        for m in data.milestones
+    ]
+    await goal_repository.add_all(db, milestones)
+
+    tasks = [
+        Task(
+            goal_id=goal.id,
+            milestone_id=milestones[t.milestone_index].id if t.milestone_index is not None else None,
+            title=t.title,
+            est_minutes=t.est_minutes,
+            done_criteria=t.done_criteria,
+            week_start=t.week_start,
+        )
+        for t in data.tasks
+    ]
+    await goal_repository.add_all(db, tasks)
+    return goal, tasks
+
+
 async def create_goal(db: AsyncSession, user_id: str, data: GoalCreate) -> Goal:
-    """사용자가 확정한 목표·마일스톤·작업을 한 트랜잭션으로 저장한다. 하나라도 실패하면 아무것도 저장하지 않는다."""
+    """기존 단건 API 유지. 목표와 계획을 함께 저장한다."""
     async with db.begin():
+        await user_repository.lock_user(db, user_id)
         semester = await semester_repository.find_current(db, user_id, today_kst())
         if semester is None:
             raise ConflictError("목표를 저장할 학기를 먼저 설정하거나 선택해 주세요.")
-
-        goal = Goal(
-            user_id=user_id,
-            semester_id=semester.id,
-            title=data.title,
-            description=data.description,
-            completion_criteria=data.completion_criteria,
-            deadline=data.deadline,  # 없으면 NULL. 학기 종료일을 자동으로 넣지 않는다
-        )
-        await goal_repository.add_all(db, [goal])
-
-        milestones = [
-            Milestone(goal_id=goal.id, title=m.title, month_index=m.month_index,
-                      completion_criteria=m.completion_criteria)
-            for m in data.milestones
-        ]
-        await goal_repository.add_all(db, milestones)
-
-        tasks = [
-            Task(
-                goal_id=goal.id,
-                milestone_id=milestones[t.milestone_index].id if t.milestone_index is not None else None,
-                title=t.title,
-                est_minutes=t.est_minutes,
-                done_criteria=t.done_criteria,
-                week_start=t.week_start,
-            )
-            for t in data.tasks
-        ]
-        await goal_repository.add_all(db, tasks)
+        goal, tasks = await _insert_goal_locked(db, user_id, semester.id, data)
         if any(t.week_start is not None for t in tasks):
-            # 주에 배정된 작업이 생기면 그 주의 부하가 바뀐다 (S-03 9번)
             await user_repository.bump_plan_version(db, user_id)
-    return goal
+        return goal
 
 
 async def list_goals(db: AsyncSession, user_id: str, *, archived: bool = False) -> Sequence[Goal]:
@@ -153,15 +158,22 @@ async def complete_milestone(db: AsyncSession, user_id: str, milestone_id: int) 
         return milestone
 
 
+async def _complete_goal_locked(db: AsyncSession, user_id: str, goal: Goal) -> int:
+    """Caller has verified ownership and holds the user lock/transaction."""
+    if goal.status == "done":
+        return 0
+    goal.status, goal.completed_at = "done", datetime.now(UTC)
+    acorns = await reward_service.grant_achievement(db, user_id, "goal", goal.id)
+    await db.flush()
+    return acorns
+
+
 async def complete_goal(db: AsyncSession, user_id: str, goal_id: int) -> Goal:
-    """사용자가 학기 최종 결과물 완성을 확인한다 (S-03 6번). 이미 달성했으면 기록을 바꾸지 않고 그대로 반환한다."""
+    """Existing endpoint: user confirms achievement; duplicate calls are idempotent."""
     async with db.begin():
         await user_repository.lock_user(db, user_id)
         goal = await goal_repository.get_goal(db, user_id, goal_id)
         if goal is None:
             raise NotFoundError(GOAL_NOT_FOUND)
-        if goal.status != "done":
-            goal.status, goal.completed_at = "done", datetime.now(UTC)
-            await reward_service.grant_achievement(db, user_id, "goal", goal.id)
-            await db.flush()
+        await _complete_goal_locked(db, user_id, goal)
         return goal

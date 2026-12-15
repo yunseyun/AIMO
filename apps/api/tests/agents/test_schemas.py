@@ -269,3 +269,29 @@ def test_unknown_response_type():
                 "content": "잘못된 응답",
             }
         )
+
+
+def test_message_response_ui_blocks_default_is_independent():
+    from app.schemas.conversation import UiBlock
+
+    first = MessageResponse(content="첫 응답")
+    second = MessageResponse(content="두 번째 응답")
+    first.ui_blocks.append(UiBlock(type="task_card", ref={"task_id": 1}))
+    assert second.ui_blocks == []
+
+
+@pytest.mark.parametrize("card_type", ["semester_card", "goal_card", "task_card", "replan_card"])
+def test_message_response_accepts_ui_blocks(card_type):
+    from app.schemas.conversation import UiBlock
+
+    block = UiBlock(type=card_type, ref={})
+    response = MessageResponse(content="확인해 주세요", ui_blocks=[block])
+    assert response.model_dump(mode="json")["ui_blocks"] == [{"type": card_type, "ref": {}}]
+
+
+def test_message_response_rejects_unknown_ui_block():
+    with pytest.raises(ValidationError):
+        MessageResponse.model_validate({
+            "content": "확인해 주세요",
+            "ui_blocks": [{"type": "unknown_card", "ref": {}}],
+        })

@@ -8,6 +8,8 @@ from app.models.availability import (
 )
 from app.models.conversation import MESSAGE_ROLES, Conversation, Message
 from app.models.goal import Goal
+from app.models.onboarding_draft import OnboardingDraft
+from app.models.onboarding_followup import OnboardingFollowup
 from app.models.memory import Memory
 from app.models.milestone import Milestone
 from app.models.progress import ProgressEvent
@@ -23,4 +25,4 @@ __all__ = [
     "AvailabilityChange",
     "AvailabilityPattern",
     "WeeklyAvailability",
-    "ChangeLog", "ChangeProposal", "Conversation", "Goal", "MESSAGE_ROLES", "Message", "Memory", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "REWARD_TYPES", "RewardTarget", "RewardTransaction", "Semester", "TASK_STATUSES", "Task", "User", "WeeklyReview"]
+    "ChangeLog", "ChangeProposal", "Conversation", "Goal", "MESSAGE_ROLES", "Message", "Memory", "OnboardingDraft", "OnboardingFollowup", "Milestone", "PROPOSAL_STATUSES", "ProgressEvent", "REWARD_TYPES", "RewardTarget", "RewardTransaction", "Semester", "TASK_STATUSES", "Task", "User", "WeeklyReview"]

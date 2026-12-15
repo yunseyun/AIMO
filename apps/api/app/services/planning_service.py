@@ -154,16 +154,22 @@ async def set_availability(db: AsyncSession, user_id: str, week_start: date, min
     """[바꿀래](source=user) 또는 대화(source=chat)로 그 주 값을 즉시 확정한다. 기본 패턴은 바꾸지 않는다."""
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        row = await repo.get_week(db, user_id, week_start)
-        before = _snapshot(row)
-        if row is None:
-            row = WeeklyAvailability(user_id=user_id, week_start=week_start, minutes=minutes, source=source, confirmed=True)
-            await repo.add(db, row)
-        else:
-            row.minutes, row.source, row.confirmed = minutes, source, True
-            await db.flush()
-        await _log(db, user_id, week_start, "set", before, row)
-        return _out(week_start, row)
+        return await set_availability_locked(db, user_id, week_start, minutes, source)
+
+
+async def set_availability_locked(db: AsyncSession, user_id: str, week_start: date, minutes: int, source: str) -> AvailabilityOut:
+    """호출자가 사용자 잠금 및 트랜잭션을 보유한다."""
+    _check_monday(week_start)
+    row = await repo.get_week(db, user_id, week_start)
+    before = _snapshot(row)
+    if row is None:
+        row = WeeklyAvailability(user_id=user_id, week_start=week_start, minutes=minutes, source=source, confirmed=True)
+        await repo.add(db, row)
+    else:
+        row.minutes, row.source, row.confirmed = minutes, source, True
+        await db.flush()
+    await _log(db, user_id, week_start, "set", before, row)
+    return _out(week_start, row)
 
 
 async def confirm_availability(db: AsyncSession, user_id: str, week_start: date) -> AvailabilityOut:

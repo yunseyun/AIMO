@@ -136,3 +136,29 @@ async def test_users_isolated(api):
     assert (await _rewards(api, USER_A))["acorns"] == 2
     assert await _rewards(api, USER_B) == {"acorns": 0, "task_minutes": 0, "carry_minutes": 0, "history": []}
     assert (await api.get("/rewards")).status_code == 401
+
+
+async def test_reward_cause_is_only_progress_event_for_task(api):
+    gid, mid, (tid,) = await _goal(api, [60])
+    done = await _done(api, tid)
+    assert done.status_code == 201, done.text
+    await api.post(f"/milestones/{mid}/complete", json={}, headers=auth(USER_A))
+    await api.post(f"/goals/{gid}/complete", json={}, headers=auth(USER_A))
+    history = (await _rewards(api))["history"]
+    assert {h["reward_type"]: h["cause_event_id"] for h in history} == {
+        "task": done.json()["event_id"], "milestone": None, "goal": None,
+    }
+
+
+async def test_receipt_lookup_is_owned_and_event_specific(api, session_factory):
+    _, _, (tid,) = await _goal(api, [60])
+    await _goal(api, [30], USER_B)
+    done = await _done(api, tid)
+    assert done.status_code == 201, done.text
+    event = done.json()["event_id"]
+    async with session_factory() as db:
+        async with db.begin():
+            assert "도토리 2개" in await reward_service.task_completion_notice_locked(db, USER_A, tid, event)
+            assert not await reward_service.task_completion_notice_locked(db, USER_B, tid, event)
+            assert not await reward_service.task_completion_notice_locked(db, USER_A, tid, event + 1000)
+    assert (await _rewards(api))["acorns"] == 2

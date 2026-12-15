@@ -1,9 +1,11 @@
 
 """사용자 메시지를 AI Agent와 연결하는 Chat API."""
 
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -11,7 +13,12 @@ from app.db.session import get_db
 from app.deps import CurrentUserId
 
 from app.agents.async_bridge import run_sync_agent
-from app.agents.chat_runtime import build_chat_agent
+from app.agents.chat_runtime import build_chat_agent, build_goal_chat_agent, run_goal_chat_turn
+from app.agents.chat_state import ChatAgentState
+from app.agents.semester_setting import FIRST_QUESTION, SemesterCollection, collect_semester
+from app.agents.goal_setting import BazeGoalSettingLLM, InvalidGoalLLMResponse
+from app.errors import NotFoundError
+from app.utils.time import today_kst
 from app.agents.llm_client import LLMError
 from app.agents.schemas import (
     MessageResponse,
@@ -21,9 +28,14 @@ from app.agents.schemas import (
 from app.schemas.chat import (
     ChatRequest,
     ChatResponse,
+    ChatStartRequest,
+    ChatStartResponse,
 )
 
-from app.services import conversation_service
+from app.services import conversation_service, semester_service, goal_onboarding_service
+from app.agents.goal_card import build_card, planning_input
+from app.agents.chat_availability import explicit_availability
+from app.services import planning_service
 
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -57,6 +69,102 @@ async def chat(
 ):
 
     conversation_id = data.conversation_id
+    followup_enabled = settings.enable_onboarding_followup and settings.enable_semester_onboarding
+
+    # 구조화된 수집 필드의 내용에 실행/재계획 표현이 들어 있어도 업무 요청으로 오인하지 않는다.
+    onboarding_field = (settings.enable_semester_onboarding or settings.enable_goal_chat) and bool(
+        re.match(r"^(?:학기\s*이름|이름|시작일|종료일|목표|완료\s*기준|기한)\s*[:：]", data.message)
+    )
+
+    # 명시적 확정은 LLM 라우팅 전에 서버에서 처리한다.
+    if data.action is not None:
+        if not settings.enable_semester_onboarding:
+            raise HTTPException(status_code=404, detail="학기 온보딩 실험 기능이 비활성화되어 있습니다.")
+        if conversation_id is None:
+            raise HTTPException(status_code=422, detail="초안의 conversation_id가 필요합니다.")
+        try:
+            if data.action.type in ("confirm_goal_draft", "revise_goal_draft"):
+                if not settings.enable_goal_chat:
+                    raise HTTPException(status_code=404, detail="목표 채팅 기능이 비활성화되어 있습니다.")
+                handler = (conversation_service.confirm_goal_draft if data.action.type == "confirm_goal_draft"
+                           else conversation_service.revise_goal_draft)
+            elif data.action.type == "reject_onboarding_draft":
+                handler = conversation_service.reject_onboarding_draft
+            elif data.action.type == "revise_semester_draft":
+                handler = conversation_service.revise_semester_draft
+            else:
+                handler = conversation_service.confirm_semester_draft
+            extra = {"changes": data.action.changes} if data.action.type == "revise_semester_draft" else {}
+            saved = await handler(db, user_id, conversation_id, data.action.draft_id, user_content=data.message, **extra)
+        except SQLAlchemyError:
+            raise HTTPException(status_code=500, detail="확정 저장 중 오류가 발생했습니다.") from None
+        return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                            content=saved.content, ui_blocks=saved.ui_blocks)
+
+    if followup_enabled and not onboarding_field:
+        from app.agents.goal_followup import goal_completion_target, is_semester_review
+        target = goal_completion_target(data.message)
+        review = is_semester_review(data.message)
+        if target is not None or review:
+            try:
+                if target is not None:
+                    saved = await conversation_service.goal_completion_turn(db, user_id, conversation_id,
+                        user_content=data.message, target=target)
+                else:
+                    saved = await conversation_service.semester_review_turn(db, user_id, conversation_id,
+                        user_content=data.message)
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="목표·학기 확인 저장 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
+
+    # 재계획 요청은 미루기 작업 보고 및 목표 라우팅보다 먼저 처리한다.
+    if settings.enable_replan_chat and not onboarding_field:
+        from app.agents.replan_chat import parse_replan_turn
+        today = today_kst()
+        intent = parse_replan_turn(data.message, today)
+        if intent is not None:
+            try:
+                from app.agents.adjuster import AdjusterRecommendation, recommend
+                from app.agents.planner import BazePlannerLLM, InvalidPlannerLLMResponse
+                from app.services.replan_chat_service import get_adjuster_context
+                mode = settings.ai_mode.strip().lower()
+                if mode not in ('', 'mock', 'real'):
+                    raise HTTPException(status_code=500, detail='지원하지 않는 AI 실행 모드입니다.')
+                use_adjuster = mode == 'real'
+                recommendation = None
+                if use_adjuster:
+                    context = await get_adjuster_context(db, user_id, conversation_id, intent, today)
+                    if context is not None:
+                        try:
+                            recommendation = await run_sync_agent(recommend, context, data.message, BazePlannerLLM())
+                        except (LLMError, InvalidPlannerLLMResponse):
+                            # 명확한 가용 시간 사실은 모델 실패와 관계없이 기존 트랜잭션으로 기록한다.
+                            recommendation = AdjusterRecommendation(context, None)
+                saved = await conversation_service.replan_chat_turn(
+                    db, user_id, conversation_id, user_content=data.message,
+                    intent=intent, today=today, use_adjuster=use_adjuster, recommendation=recommendation,
+                    followup_enabled=followup_enabled,
+                )
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="조정안 저장 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
+
+    # 명시적 작업 보고는 LLM의 자유 텍스트 쓰기 도구가 아닌 서버의 제한된 경로로 처리한다.
+    if settings.enable_task_chat and not onboarding_field:
+        from app.agents.task_chat import parse_task_turn
+        intent = parse_task_turn(data.message, today_kst())
+        if intent is not None:
+            try:
+                saved = await conversation_service.task_chat_turn(
+                    db, user_id, conversation_id, user_content=data.message, intent=intent,
+                    followup_enabled=followup_enabled,
+                )
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="작업 기록 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
 
     # ----------------------------------------------
     # 1. 기존 대화의 소유권 확인
@@ -64,6 +172,21 @@ async def chat(
 
 
     history: list[dict[str, str]] = []
+    state = None
+    state_version = None
+
+    if settings.enable_goal_chat or settings.enable_semester_onboarding:
+        try:
+            if conversation_id is None:
+                state = ChatAgentState()
+                state_version = 0
+            else:
+                snapshot = await conversation_service.get_agent_state(db, user_id, conversation_id)
+                state = ChatAgentState.from_storage(snapshot.agent_state)
+                state_version = snapshot.state_version
+        except (ValidationError, TypeError, ValueError):
+            # 손상되거나 지원하지 않는 상태를 조용히 초기화하지 않는다.
+            raise HTTPException(status_code=500, detail="대화 상태를 복원할 수 없습니다.") from None
 
     if conversation_id is not None:
 
@@ -85,35 +208,97 @@ async def chat(
         ]
 
 
-    # ----------------------------------------------
-    # 2. AI Agent 생성
-    # ----------------------------------------------
-
-    try:
-
-        agent = build_chat_agent(
-            db=db,
-            user_id=user_id,
-            settings=settings,
-            history=history,
-        )
-
-    except LLMError:
-
-        raise HTTPException(
-            status_code=503,
-            detail="AI 실행 설정을 확인해 주세요.",
-        ) from None
-
-    # ----------------------------------------------
-    # 3. AI Agent 실행
-    # ----------------------------------------------
-
-    response = await run_sync_agent(
-        agent.run,
-        data.message,
-        user_id=user_id,
-    )
+    # 2. 학기 수집 경로 (업무 저장은 위 명시적 action에서만 수행한다)
+    next_state = None
+    collecting = False
+    if settings.enable_semester_onboarding:
+        try:
+            current = await semester_service.get_current_semester(db, user_id)
+        except NotFoundError:
+            current = None
+            collecting = True
+        if followup_enabled:
+            from app.agents.goal_state import GoalConversationContext
+            sid = current.id if current else None
+            if sid is None or state.goal_semester_id not in (None, sid) or (
+                state.goal_semester_id is None and bool(state.goal_context.state.candidates) and state.goal_draft is None
+            ) or (
+                state.goal_draft is not None and state.goal_draft.snapshot.semester_id != sid
+            ):
+                state = state.model_copy(update={"goal_context": GoalConversationContext(), "goal_draft": None})
+            state = state.model_copy(update={"goal_semester_id": sid})
+            if current is not None:
+                state = state.model_copy(update={"semester_collection": None})
+    availability = (explicit_availability(data.message, today_kst())
+                    if settings.enable_goal_chat and settings.enable_semester_onboarding and not collecting else None)
+    if availability is not None:
+        week, minutes = availability
+        # 명시된 사실은 계획 승인과 분리한다. 기존 B1 서비스가 기록·버전을 갱신한다.
+        await planning_service.set_availability(db, user_id, week, minutes, "chat")
+        response = MessageResponse(content=f"{week.isoformat()} 주의 가용 시간 {minutes}분을 기록했어요. 계획이 필요하면 '계획 다시 생성'이라고 말해 주세요.")
+        next_state = state.model_copy(update={"goal_draft": None,
+            "goal_context": state.goal_context.model_copy(update={"pending_plan": None})}).to_storage()
+    elif collecting:
+        try:
+            mode = settings.ai_mode.strip().lower()
+            if mode not in ("", "mock", "real"):
+                raise LLMError("지원하지 않는 AI 실행 모드입니다.")
+            llm = BazeGoalSettingLLM() if mode == "real" else None
+            response, semester = await run_sync_agent(
+                collect_semester, data.message, state.semester_collection or SemesterCollection(),
+                reference_date=today_kst(), llm=llm,
+            )
+            next_state = state.model_copy(update={"semester_collection": semester, "semester_review": None}).to_storage()
+        except (ValidationError, InvalidGoalLLMResponse, LLMError):
+            raise HTTPException(status_code=502, detail="학기 정보를 해석하지 못했습니다. 다시 시도해 주세요.") from None
+    else:
+        # 기존 일반 채팅 경로 및 목표 대화 실험 경로 유지
+        try:
+            builder = build_goal_chat_agent if settings.enable_goal_chat else build_chat_agent
+            agent = builder(db=db, user_id=user_id, settings=settings, history=history)
+        except LLMError:
+            raise HTTPException(status_code=503, detail="AI 실행 설정을 확인해 주세요.") from None
+        if settings.enable_goal_chat:
+            today = today_kst()
+            snapshot = (await goal_onboarding_service.get_snapshot(db, user_id, today)
+                        if settings.enable_semester_onboarding else None)
+            inputs = planning_input(snapshot) if snapshot else None
+            # 목표 해석의 날짜는 실제 오늘, Planner의 날짜는 미래 학기 시작일 이상.
+            # 확정 전 초안이 새 학기/변경된 맥락에서 오래되었으면 재검토가 필요하다.
+            response, goal_context = await run_goal_chat_turn(
+                agent, data.message, user_id=user_id, context=state.goal_context,
+                reference_date=today, planning_input=inputs,
+            )
+            if isinstance(response, MessageResponse):
+                try:
+                    draft = None
+                    if snapshot and goal_context.draft_presented:
+                        # 목표 정보가 완성된 턴에서 계획 초안까지 자동 생성한다.
+                        response, goal_context = await run_sync_agent(agent._run_planner_turn,
+                            user_id=user_id, context=goal_context, reference_date=snapshot.reference_date,
+                            planning_input=inputs)
+                    if isinstance(response, MessageResponse):
+                        if snapshot and goal_context.pending_plan is not None:
+                            if (state.goal_draft and state.goal_draft.snapshot == snapshot
+                                and goal_context.pending_plan == state.goal_context.pending_plan):
+                                # 자연어 확정만으로 저장하지 않는다. 기존 카드의 action을 사용한다.
+                                draft = state.goal_draft
+                                response = MessageResponse(content="최신 목표 카드의 확인 사항을 해결한 뒤 확정 버튼을 눌러 주세요. 조건이 변경되었다면 계획을 다시 생성해 주세요.")
+                            else:
+                                draft, block = build_card(goal_context.pending_plan, snapshot)
+                                content = ("목표와 계획 초안을 정리했어요. 확인해 주세요." if block.ref["confirmable"]
+                                           else "목표와 계획 초안이에요. 확정하기 전에 확인이 필요해요. "
+                                                + " ".join(block.ref["confirmation_requirements"]))
+                                if any(w["load_status"] == "using_buffer" for w in block.ref["weekly_load"]):
+                                    content += " 일부 주차는 여유 시간을 사용해요."
+                                response = MessageResponse(content=content, ui_blocks=[block])
+                        next_state = state.model_copy(update={"goal_context": goal_context, "goal_draft": draft}).to_storage()
+                except (ValidationError, TypeError, ValueError, KeyError):
+                    raise HTTPException(status_code=502, detail="목표·계획 초안을 구성할 수 없습니다. 다시 시도해 주세요.") from None
+        else:
+            response = await run_sync_agent(agent.run, data.message, user_id=user_id)
+        if next_state is None:
+            state_version = None
 
     # ----------------------------------------------
     # 4. AI 실행 결과 검증
@@ -160,6 +345,10 @@ async def chat(
                 conversation_id,
                 user_content=data.message,
                 assistant_content=response.content,
+                assistant_ui_blocks=response.ui_blocks,
+                agent_state=next_state,
+                expected_state_version=state_version,
+                followup_enabled=followup_enabled, collecting_answer=collecting,
             )
         )
 
@@ -179,6 +368,24 @@ async def chat(
             assistant_message.conversation_id
         ),
         message_id=assistant_message.id,
-        content=response.content,
-        ui_blocks=[],
+        content=assistant_message.content,
+        ui_blocks=assistant_message.ui_blocks,
     )
+
+
+@router.post("/start", response_model=ChatStartResponse)
+async def start_chat(data: ChatStartRequest, user_id: CurrentUserId, db: Db, settings: AppSettings):
+    if not settings.enable_semester_onboarding:
+        raise HTTPException(status_code=404, detail="학기 온보딩 실험 기능이 비활성화되어 있습니다.")
+    try:
+        await semester_service.get_current_semester(db, user_id)
+        question = None
+    except NotFoundError:
+        question = FIRST_QUESTION
+    cid, msg = await conversation_service.start_onboarding_chat(
+        db, user_id, data.conversation_id, request_id=str(data.request_id), question=question,
+        followup_enabled=settings.enable_onboarding_followup,
+    )
+    return ChatStartResponse(conversation_id=cid, assistant_message=ChatResponse(
+        conversation_id=cid, message_id=msg.id, content=msg.content, ui_blocks=msg.ui_blocks,
+    ) if msg is not None else None)
