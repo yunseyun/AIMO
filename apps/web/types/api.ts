@@ -82,6 +82,13 @@ export interface Goal {
   status: GoalStatus;
 }
 
+/** PATCH /goals/{id} — 보낸 필드만 수정. 마감·우선순위는 받지 않는다(다른 필드는 422). title은 null 불가 */
+export interface GoalUpdate {
+  title?: string;
+  description?: string | null;
+  completion_criteria?: string | null;
+}
+
 export type MilestoneStatus = "todo" | "done" | (string & {});
 
 /** 월별 결과물 (apps/api MilestoneOut) */
