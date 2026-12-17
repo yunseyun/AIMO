@@ -44,28 +44,28 @@
 
 기준 시점: **공통 설계 이후 기능별 개발 진행 중.** 기능을 구현할 때마다 해당 행의 상태를 갱신하고, 비고에 PR/구현 위치 및 검증 결과를 적는다. 부분적으로 구현된 기능은 구현 범위와 남은 작업을 구분하여 기록한다.
 
-현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), 대화 저장(#48), `GET /me`(#50), 달성 확인(#52), 도토리 보상(#54), 주간 회고(#56), 재계획 되돌리기(#58), 보관/복원(#60), 대화 삭제(#62), 학기 수정(#64), 배포 설정·격리 테스트(#66), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23), 채팅 UI·Mock `/chat`(#38).**
+현재 구현 범위: **백엔드 앱 기반(#12), 핵심 모델과 Alembic(#13), 인증(#14), 학기·목표 API(#17), 작업 API(#29), 가용 시간·부하 API(#31), 실행 기록 API(#32), 재계획 조정안 API(#33), 기억 API(#34), 개발용 시드(#35), 목표·마일스톤 수정 API(#36), 대화 저장(#48), `GET /me`(#50), 달성 확인(#52), 도토리 보상(#54), 주간 회고(#56), 재계획 되돌리기(#58), 보관/복원(#60), 대화 삭제(#62), 학기 수정(#64), 배포 설정·격리 테스트(#66), Supabase 연결·RLS(#77), Render 배포, 학기 리포트 수치(#96), 전체 변경 이력(#97), 학기 목록(#100), 되돌리기 가능 여부(#102), B2 AI API 연결(#24), 프론트(`apps/web`) 프로젝트·레이아웃 뼈대(#23), 채팅 UI·Mock `/chat`(#38).**
 
 ### 백엔드 서비스 (`apps/api`, B1)
 
 | 영역 | 상태 | 비고 |
 |---|---|---|
 | FastAPI 앱·`/health`·CORS·설정 | 완료 | #12 — `app/main.py`, `config.py`, `db/session.py` (Alembic은 별도) |
-| Supabase 프로젝트·DB 연결·Alembic | 부분 완료 | #13 — Alembic 세팅·초기 마이그레이션(User·Semester·Goal·Milestone·Task). Supabase 연결은 미구현 |
+| Supabase 프로젝트·DB 연결·Alembic | 완료 | #13 — Alembic 세팅·초기 마이그레이션. #77 — Supabase PostgreSQL 연결(Session pooler), 전체 마이그레이션 적용·저장 확인, 모든 테이블 RLS 활성화(새 테이블은 같은 마이그레이션에서 켜고 `tests/test_rls_migrations.py`가 검사) |
 | 인증 (Supabase JWT 검증) | 완료 | #14 — `deps.get_current_user_id`, 첫 인증 시 `User` 생성. 실제 Supabase 프로젝트 토큰(ES256·JWKS)으로 검증 완료 — 정상 토큰 통과, 서명 변조·형식 오류 토큰 거부 |
 | 현재 사용자 (`GET /me`) | 완료 | #50 — `{id, name}` |
-| 학기(Semester) 관리 | 완료 | #17 — `POST /semesters`, `GET /semesters/current`. #64 — 학기 수정 `PATCH /semesters/{id}`(범위 벗어난 할 일은 `409` + `affected`) |
+| 학기(Semester) 관리 | 완료 | #17 — `POST /semesters`, `GET /semesters/current`. #100 — 학기 목록 `GET /semesters`(지난 학기 리포트 선택용). #64 — 학기 수정 `PATCH /semesters/{id}`(범위 벗어난 할 일은 `409` + `affected`) |
 | 목표·마일스톤·작업 저장/조회, 로드맵 | 완료 | #17 — `POST /goals`, `GET /goals`, `GET /goals/{id}`, `GET /goals/{id}/roadmap`. #29 — `GET /tasks`, `GET /tasks/{id}`, `POST /goals/{id}/tasks`, `PATCH /tasks/{id}`. `feat/goal-edit` — `PATCH /goals/{id}`, `POST /goals/{id}/milestones`, `PATCH /milestones/{id}`. #52 — 달성 확인 `POST /milestones/{id}/complete`, `POST /goals/{id}/complete`. #60 — 보관/복원 `POST /{goals|milestones|tasks}/{id}/archive`·`/restore`(PR #21 초안 형식) |
 | 실행 기록(완료·부분·미루기·건너뛰기) | 완료 | `feat/progress` — `POST/GET /tasks/{id}/progress`, corrections, undo. #54 — 도토리 지급·회수 연동 |
-| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 미구현 |
+| 가용 시간·부하 계산, 고정 일정·캘린더 데이터 | 부분 완료 | `feat/availability` — `GET /load`, `PUT /availability`, confirm·undo, `GET/PUT /availability-pattern`. 고정 일정·캘린더는 시간표 입력 범위 결정 대기(open-decisions 4) |
 | 재계획(조정안 → 승인/거절 → 이력) | 완료 | `feat/replan` — `POST/GET /proposals`, approve·reject·logs. S-03 시나리오 표 테스트 통과. #58 — 승인 후 되돌리기 `POST /proposals/{id}/revert`(PR #21 초안 형식). #97 — 전체 변경 이력 `GET /proposals`(최신순, 이력·작업 제목 포함, `status`·`limit`). #102 — 항목별 `can_revert` |
 | 대화(Conversation/Message) 저장 | 완료 | #48 — `GET /conversations`, `GET /conversations/{id}/messages`, B2용 `conversation_service`(대화 시작·메시지 저장·최근 메시지·확인 중 조정안). #62 — `DELETE /conversations/{id}`. `/chat` 라우터는 B2 |
 | 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
-| 회고(Review) 수치 계산 | 완료 | #56 — `POST /reviews/weekly`, `GET /reviews/weekly?week=`. 실행일 기준 작업별 최신 기록 집계, B2용 `set_narrative`, 회고 도토리 3개. #96 — 학기 리포트 수치 `GET /reviews/semester`(학기 합계·주별 추이·목표·마일스톤 달성 수, 조회 시 계산). 학기 서술 저장은 미구현. #100 — 학기 목록 `GET /semesters`(지난 학기 리포트 선택용) |
+| 회고(Review) 수치 계산 | 완료 | #56 — `POST /reviews/weekly`, `GET /reviews/weekly?week=`. 실행일 기준 작업별 최신 기록 집계, B2용 `set_narrative`, 회고 도토리 3개. #96 — 학기 리포트 수치 `GET /reviews/semester`(학기 합계·주별 추이·목표·마일스톤 달성 수, 조회 시 계산). 학기 서술 저장은 미구현(B2 요청 시 추가) |
 | 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개 |
 | B2 도구용 서비스 함수 목록 | 완료 | #68 — `docs/b1-service-functions.md` (입력·반환·오류·승인 구분, 가짜 도구 대응표) |
 | 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
-| 배포 (Render + Supabase) | 부분 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). #77 — Supabase DB 연결·마이그레이션 적용·저장 확인, 전체 테이블 RLS 활성화. Render 서비스 생성은 미진행 |
+| 배포 (Render + Supabase) | 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). Render 서비스 `aimo-api`(`https://aimo-api-dtho.onrender.com`, API 문서 `/docs`): `main`에 머지하면 자동 배포되고 시작할 때 `alembic upgrade head`가 적용된다. 확인: `/health` 200, 토큰 없는 요청 401, `/dev/*` 404. #89 마이그레이션 3개 Supabase 적용 확인, `ENABLE_INTEGRATED_CHAT=true` 설정(2026-12-17). `CORS_ORIGINS`는 Vercel 배포 전까지 `http://localhost:3000` |
 
 ### AI 백엔드 (`apps/api/app/agents/`, B2)
 
@@ -99,7 +99,10 @@
 
 - [x] 인증을 Supabase JWT 검증으로 구현하고, 인증 없는 접근 `401` 테스트 추가 (#14)
 - [x] Alembic 마이그레이션 적용 (스키마 변경은 마이그레이션으로만) — `render.yaml` 시작 명령에서 `alembic upgrade head` (#66)
-- [ ] `ENABLE_DEV_ROUTES=false`, `CORS_ORIGINS`를 실제 프론트 도메인으로 제한
+- [x] `ENABLE_DEV_ROUTES=false` — `render.yaml`에 고정, 배포 서버 `/dev/seed` 404 확인
+- [ ] `CORS_ORIGINS`를 실제 프론트 도메인으로 제한 — Vercel 배포 후 Render 환경변수에 추가
+- [x] Supabase 공개 테이블 RLS 활성화 (#77)
 - [x] 다중 사용자 데이터 격리 테스트 — `tests/test_isolation.py`: ID 경로 31개 다른 사용자 `404` + 원본 불변, 목록·집계 격리 (#66)
 - [ ] AI 요청 로그·사용자별 요청 한도·에러 모니터링
-- [ ] DB 백업, 개인정보·기억 삭제 처리
+- [ ] DB 정기 백업 — 수동 백업 1회(2026-12-17, #89 마이그레이션 적용 전 `pg_dump`). 운영 데이터가 생기면 마이그레이션 적용 전 백업 → 별도 환경 확인 순서를 지킨다
+- [ ] 개인정보·기억 삭제 처리 — 계정 탈퇴 시 삭제 범위·백업 보존 기간 결정 필요(open-decisions 11)
