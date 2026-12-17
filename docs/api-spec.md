@@ -165,6 +165,7 @@ Swagger: `{API_URL}/docs`
 | --- | --- | --- | --- | --- |
 | GET | `/reviews/weekly?week=` | 주간 리포트 (근거 수치 + 서술) | F | 초안 |
 | POST | `/reviews/weekly` | 주간 리포트 생성 (코드가 수치 계산 → B2가 서술) | B2 | 초안 |
+| GET | `/reviews/semester?semester_id=` | 학기 리포트 근거 수치 (학기 합계·주별 추이·목표·마일스톤 달성 수). 아래 [학기 리포트 수치 API](#학기-리포트-수치-api) 참고 | F·B2 | 구현 |
 | GET | `/rewards` | 도토리 잔액과 지급 이력. 아래 [보상 API 상세 계약](#보상-api-상세-계약초안) 참고 | F | 초안 |
 
 ### 기억 API 상세 계약(초안)
@@ -237,6 +238,7 @@ Swagger: `{API_URL}/docs`
 - 회고는 생성 시점의 수치로 고정한다. 생성 후 추가된 기록은 같은 주 회고에 다시 반영하지 않는다.
 - `narrative`는 생성 직후 `null`이다(기록 없는 주 제외). B2가 `review_service.set_narrative(db, user_id, review_id, NarrativeIn(narrative))`로 저장한다. 수치는 바꾸지 않는다.
 - 처음 생성할 때 회고 도토리 3개를 지급한다(사용자·주차별 1회).
+- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
 
 성공 응답 예시
 
@@ -250,7 +252,34 @@ Swagger: `{API_URL}/docs`
 }
 ```
 
-- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
+### 학기 리포트 수치 API
+
+학기 말 리포트(`docs/service-policy.md` 회고·리포트 신뢰성)의 근거 수치다. 수치는 코드가 계산하고, 서술은 B2가 이 수치만 근거로 쓴다.
+
+- `GET /reviews/semester`는 오늘이 속한 학기, `GET /reviews/semester?semester_id=2`는 지정한 학기다. 없거나 다른 사용자 학기면 `404` `{"detail":"학기를 찾을 수 없습니다."}`.
+- 저장하지 않고 조회할 때마다 계산한다. 그래서 학기 중에는 기록이 쌓이면 값이 바뀌고, 도토리도 지급하지 않는다. 서술(`narrative`) 저장은 아직 없다.
+- **집계 범위:** 학기 시작일부터 `counted_until`(= min(오늘, 학기 종료일))까지 실행일이 있는 기록 중, **그 학기 목표의 작업** 기록만 센다. 학기 시작 전이면 `counted_until`은 `null`이고 수치는 0, `weekly`는 `[]`이다.
+- `metrics`: 주간 회고와 같은 필드다. 학기 전체에서 작업별 가장 최근 기록의 상태로 센다. 예를 들어 1주차에 `partial`, 3주차에 `done`이면 학기 합계에는 완료 1건으로 들어간다.
+- `weekly`: 학기 시작일이 속한 주의 월요일부터 `counted_until`이 속한 주까지, 주마다 주간 회고와 같은 규칙으로 센 값이다. 기록이 없는 주도 0으로 들어 있어 그래프에 그대로 쓸 수 있다. 첫 주는 학기 시작일 이후 기록만 센다.
+- `goals`·`milestones`: 그 학기 목표와 소속 마일스톤 중 보관하지 않은 항목 수(`total`)와 달성 확인한 수(`completed`)다. 보관한 목표의 실행 기록은 `metrics`에 남는다(보관은 기록을 지우지 않는다).
+- `references`: 학기 합계에 쓴 작업과 그 기준 기록 `[{"task_id","event_id"}]`이다.
+
+성공 응답 예시 (`weekly`는 앞부분만)
+
+```json
+{
+  "semester":{"id":2,"name":"2026-2","start_date":"2026-09-02","end_date":"2026-12-20"},
+  "counted_until":"2026-11-25",
+  "metrics":{"completed_task_count":12,"partial_task_count":3,"postponed_task_count":4,"skipped_task_count":1,"completed_est_minutes":1260},
+  "goals":{"total":2,"completed":1},
+  "milestones":{"total":6,"completed":3},
+  "weekly":[
+    {"week_start":"2026-08-31","metrics":{"completed_task_count":1,"partial_task_count":0,"postponed_task_count":1,"skipped_task_count":0,"completed_est_minutes":90}},
+    {"week_start":"2026-09-07","metrics":{"completed_task_count":0,"partial_task_count":0,"postponed_task_count":0,"skipped_task_count":0,"completed_est_minutes":0}}
+  ],
+  "references":[{"task_id":1,"event_id":3},{"task_id":2,"event_id":9}]
+}
+```
 
 ### 보상 API 상세 계약(초안)
 

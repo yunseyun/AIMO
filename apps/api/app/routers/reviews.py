@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.deps import CurrentUserId
-from app.schemas.review import ReviewCreate, ReviewOut
+from app.schemas.review import ReviewCreate, ReviewOut, SemesterReviewOut
 from app.services import review_service
 from app.utils.time import this_monday_kst
 
@@ -29,3 +29,12 @@ async def get_weekly_review(
     week: Annotated[date | None, Query(description="조회할 주의 월요일. 생략 시 이번 주")] = None,
 ):
     return await review_service.get_weekly_review(db, user_id, week or this_monday_kst())
+
+
+@router.get("/semester", response_model=SemesterReviewOut)
+async def get_semester_review(
+    user_id: CurrentUserId,
+    db: Db,
+    semester_id: Annotated[int | None, Query(description="조회할 학기. 생략 시 오늘이 속한 학기")] = None,
+):
+    return await review_service.get_semester_review(db, user_id, semester_id)
