@@ -12,6 +12,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.conversation import UiBlock
+
 
 # ==================================================
 # 1. 공통 데이터 타입 및 기본 모델
@@ -41,10 +43,11 @@ class AgentBaseModel(BaseModel):
 # ==================================================
 
 class MessageResponse(AgentBaseModel):
-    """일반 대화 또는 확인 질문 응답."""
+    """서버의 일반 대화 또는 확인 질문 응답. UI 블록은 서버에서 구성한다."""
 
     type: Literal["message"] = "message"
     content: NonEmptyString
+    ui_blocks: list[UiBlock] = Field(default_factory=list)
 
 
 # ==================================================

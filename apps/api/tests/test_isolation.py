@@ -2,18 +2,20 @@
 
 계정 A의 데이터를 만들고, 계정 B의 토큰으로 ID가 들어가는 모든 경로를 호출한다.
 - 모든 요청이 404여야 하고, A의 데이터는 바뀌지 않아야 한다.
-- 새 경로가 추가되면 ID_PATHS·BODIES에 없을 때 테스트가 실패해 빠뜨리지 않게 한다.
+- 새 경로가 추가되면 PARAM_KEYS·BODIES에 없을 때 테스트가 실패해 빠뜨리지 않게 한다.
 """
 
 import re
+from datetime import date
 
 import httpx
 import pytest
 
+from app.agents.chat_state import ChatAgentState
+from app.agents.semester_setting import SemesterCollection, collect_semester
 from app.config import Settings, get_settings
 from app.db.session import get_db
 from app.main import create_app
-from app.schemas.conversation import MessageCreate
 from app.services import conversation_service
 from tests.conftest import TEST_JWT_SECRET, TEST_SUPABASE_URL, USER_A, USER_B, auth
 
@@ -23,6 +25,7 @@ pytestmark = pytest.mark.anyio
 PARAM_KEYS = {
     "goal_id": "goal", "milestone_id": "milestone", "task_id": "task", "event_id": "event",
     "proposal_id": "proposal", "memory_id": "memory", "conversation_id": "conversation", "semester_id": "semester",
+    "draft_id": "draft",
 }
 # 사용자 단위 경로(ID 없음)이거나 주차를 받는 경로: 다른 사용자 ID를 넣을 수 없어 이 테스트 대상이 아니다
 NOT_ID_PATHS = {"/availability/{week_start}/confirm", "/availability/{week_start}/undo"}
@@ -55,7 +58,7 @@ async def dev_api(session_factory):
         yield app, c
 
 
-async def _a_data(api, session_factory) -> dict[str, int]:
+async def _a_data(api, session_factory) -> dict[str, int | str]:
     h = auth(USER_A)
     seed = (await api.post("/dev/seed", headers=h)).json()
     rm = (await api.get(f"/goals/{seed['goal_id']}/roadmap", headers=h)).json()
@@ -65,10 +68,29 @@ async def _a_data(api, session_factory) -> dict[str, int]:
         {"task_id": seed["task_ids"]["발표 자료 목차"], "action": "postpone"}]}, headers=h)).json()["id"]
     async with session_factory() as s:
         conv = (await conversation_service.start_conversation(s, USER_A)).id
+    # 실제 수집 로직으로 A의 미확정 초안을 만들고 카드와 상태를 함께 저장한다.
+    # 고정 기준일은 테스트 데이터 생성에만 사용하며 실제 학기는 변경하지 않는다.
+    text = "학기 이름: 격리 테스트"
+    response, collection = collect_semester(
+        text, SemesterCollection(start_date=date(2026, 12, 14), end_date=date(2027, 2, 28)),
+        reference_date=date(2026, 12, 14),
+    )
+    draft_id = collection.draft_id
+    assert draft_id is not None
     async with session_factory() as s:
-        await conversation_service.add_message(s, USER_A, conv, MessageCreate(role="user", content="안녕"))
+        await conversation_service.save_chat_turn(
+            s, USER_A, conv, user_content=text, assistant_content=response.content,
+            assistant_ui_blocks=response.ui_blocks,
+            agent_state=ChatAgentState(semester_collection=collection).to_storage(),
+            expected_state_version=0,
+        )
+    # 존재하지 않는 ID로 404만 받는 허술한 검사가 되지 않도록 소유자 조회도 확인한다.
+    owner = await api.get(f"/conversations/{conv}/drafts/{draft_id}", headers=h)
+    assert owner.status_code == 200, owner.text
+    assert owner.json()["status"] == "pending"
     return {"goal": seed["goal_id"], "milestone": rm["milestones"][0]["id"], "task": task, "event": event,
-            "proposal": proposal, "memory": seed["memory_id"], "conversation": conv, "semester": seed["semester_id"]}
+            "proposal": proposal, "memory": seed["memory_id"], "conversation": conv, "semester": seed["semester_id"],
+            "draft": draft_id}
 
 
 async def _snapshot(api, ids) -> dict:
@@ -81,6 +103,7 @@ async def _snapshot(api, ids) -> dict:
         "memories": (await api.get("/memories", headers=h)).json(),
         "messages": (await api.get(f"/conversations/{ids['conversation']}/messages", headers=h)).json(),
         "semester": (await api.get("/semesters/current", headers=h)).json(),
+        "draft": (await api.get(f"/conversations/{ids['conversation']}/drafts/{ids['draft']}", headers=h)).json(),
         "rewards": (await api.get("/rewards", headers=h)).json(),
     }
 
@@ -107,6 +130,7 @@ async def test_other_user_gets_404_on_every_id_path_and_data_unchanged(dev_api, 
             assert res.status_code == 404, f"{m} {path} → {res.status_code} {res.text}"
             checked.append(f"{m} {path}")
 
+    assert "GET /conversations/{conversation_id}/drafts/{draft_id}" in checked
     assert len(checked) >= 30
     assert await _snapshot(api, ids) == before
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -20,6 +20,9 @@ class Conversation(TimestampMixin, Base):
     title: Mapped[str | None] = mapped_column(String(100))
     # 이 대화에서 사용자가 확인 중인 조정안. 실제 승인 여부는 항상 ChangeProposal.status로 확인한다
     pending_proposal_id: Mapped[int | None] = mapped_column(ForeignKey("change_proposals.id"))
+    # B2 수집 상태. 실제 확정 데이터와는 별개다.
+    agent_state: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict, server_default=text("'{}'"))
+    state_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
 
 
 class Message(Base):

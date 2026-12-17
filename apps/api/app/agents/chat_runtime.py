@@ -9,11 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 
 from app.agents.agent_llm import BazeAgentLLM
+from app.agents.async_bridge import run_sync_agent
+from app.agents.goal_router import GoalRouter
+from app.agents.goal_setting import BazeGoalSettingLLM, GoalSettingLLM, GoalSettingService
+from app.agents.goal_state import GoalConversationContext
+from app.agents.planner import BazePlannerLLM, PlannerLLM, PlannerService
+from app.agents.planner_state import PlannerTurnInput
 from app.agents.llm_client import LLMError
 from app.agents.mock_llm import call_mock_llm
 from app.agents.orchestrator import AgentOrchestrator
 
 from app.agents.schemas import (
+    ErrorResponse,
     MessageResponse,
     ToolCall,
     ToolCallResponse,
@@ -156,4 +163,73 @@ def build_chat_agent(
     return AgentOrchestrator(
         llm=llm,
         registry=registry,
+    )
+
+
+# ==================================================
+# 3. 상태 기반 목표·계획 대화 실행 준비
+# ==================================================
+
+def build_goal_chat_agent(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    settings: Settings,
+    history: list[dict[str, str]] | None = None,
+    goal_llm: GoalSettingLLM | None = None,
+    planner_llm: PlannerLLM | None = None,
+) -> AgentOrchestrator:
+    """기존 채팅 Agent에 Coach/Planner를 연결한다.
+
+    /chat 전환 전 B1의 영속 상태 계약과 연결해야 한다.
+    Mock에서는 테스트용 구조화 응답 모델을 명시적으로 주입한다.
+    실제 모델 호출로 자동 폴백하지 않는다.
+    """
+    mode = settings.ai_mode.strip().lower()
+    if mode in ("", "mock"):
+        if settings.enable_semester_onboarding:
+            from app.agents.mock_goal_onboarding import MockGoalOnboardingLLM, MockPlannerOnboardingLLM
+            goal_llm = goal_llm if goal_llm is not None else MockGoalOnboardingLLM()
+            planner_llm = planner_llm if planner_llm is not None else MockPlannerOnboardingLLM()
+        if goal_llm is None or planner_llm is None:
+            raise LLMError("Mock 목표·계획 모델을 먼저 연결해 주세요.")
+    elif mode == "real":
+        if goal_llm is None:
+            goal_llm = BazeGoalSettingLLM()
+        if planner_llm is None:
+            planner_llm = BazePlannerLLM()
+    else:
+        raise LLMError("AI_MODE는 mock 또는 real이어야 합니다.")
+
+    # 기존 일반 채팅 모델, 실제 서비스 도구, Async Bridge를 재사용한다.
+    agent = build_chat_agent(
+        db=db, user_id=user_id, settings=settings, history=history,
+    )
+    agent.goal_router = GoalRouter(goal_llm)
+    agent.goal_service = GoalSettingService(goal_llm)
+    agent.planner_service = PlannerService(planner_llm)
+    return agent
+
+
+async def run_goal_chat_turn(
+    agent: AgentOrchestrator,
+    message: str,
+    *,
+    user_id: str,
+    context: GoalConversationContext,
+    reference_date: date,
+    planning_input: PlannerTurnInput | None = None,
+) -> tuple[MessageResponse | ErrorResponse, GoalConversationContext]:
+    """호출자가 소유권을 확인한 대화 상태를 전달하는 비동기 진입점.
+
+    반환된 상태는 호출자가 성공한 메시지와 함께 영속 저장해야 한다.
+    이 함수는 상태를 전역 보관하거나 목표를 직접 저장하지 않는다.
+    """
+    return await run_sync_agent(
+        agent.run_turn,
+        message,
+        user_id=user_id,
+        context=context,
+        reference_date=reference_date,
+        planning_input=planning_input,
     )

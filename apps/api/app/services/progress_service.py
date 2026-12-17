@@ -71,19 +71,24 @@ async def _finish(db, user_id, task: Task, before: tuple, event: ProgressEvent) 
     return ProgressResult(task=TaskOut.model_validate(task), event_id=event.id)
 
 
+async def record_locked(db: AsyncSession, user_id: str, task_id: int, data: ProgressIn) -> ProgressResult:
+    """호출자가 트랜잭션과 사용자 잠금을 가진 상태에서 기존 기록 로직을 재사용한다."""
+    task = await _owned_task(db, user_id, task_id)
+    before = _state(task)
+    _apply(task, data)
+    event = ProgressEvent(
+        task_id=task.id, kind="record", status=task.status, percent=task.progress_percent,
+        note=data.note, reason=data.reason, actual_minutes=data.actual_minutes,
+        performed_on=data.performed_on or today_kst(),
+        prev_status=before[0], prev_percent=before[1], prev_week_start=before[2],
+    )
+    return await _finish(db, user_id, task, before, event)
+
+
 async def record(db: AsyncSession, user_id: str, task_id: int, data: ProgressIn) -> ProgressResult:
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        task = await _owned_task(db, user_id, task_id)
-        before = _state(task)
-        _apply(task, data)
-        event = ProgressEvent(
-            task_id=task.id, kind="record", status=task.status, percent=task.progress_percent,
-            note=data.note, reason=data.reason, actual_minutes=data.actual_minutes,
-            performed_on=data.performed_on or today_kst(),
-            prev_status=before[0], prev_percent=before[1], prev_week_start=before[2],
-        )
-        return await _finish(db, user_id, task, before, event)
+        return await record_locked(db, user_id, task_id, data)
 
 
 async def correct(db: AsyncSession, user_id: str, task_id: int, event_id: int, data: CorrectionIn) -> ProgressResult:

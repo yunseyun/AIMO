@@ -1,0 +1,48 @@
+from datetime import date
+from unittest.mock import Mock
+
+from app.agents.semester_setting import SemesterCollection, collect_semester
+
+TODAY = date(2026, 12, 14)
+
+
+def turn(message, state=None, llm=None):
+    return collect_semester(message, state or SemesterCollection(), reference_date=TODAY, llm=llm)
+
+
+def test_collect_across_turns_and_render_card():
+    response, state = turn("학기 이름: 2026 겨울방학")
+    assert not response.ui_blocks and state.name == "2026 겨울방학"
+    response, state = turn("시작일 2026-12-21", state)
+    assert not response.ui_blocks and state.start_date == date(2026, 12, 21)
+    response, state = turn("종료일 2027년 2월 28일", state)
+    card = response.ui_blocks[0]
+    assert card.type == "semester_card"
+    assert card.ref == {"draft_id": state.draft_id, "status": "pending", "mode": "create", "semester_id": None,
+                        "name": "2026 겨울방학", "start_date": "2026-12-21", "end_date": "2027-02-28"}
+
+
+def test_missing_year_and_hallucinated_dates_not_accepted():
+    llm = Mock()
+    llm.generate.return_value = '{"name":"겨울방학","start_date":"2026-12-21","end_date":"2027-02-28"}'
+    response, state = turn("겨울방학 12월 21일부터 2월 28일까지", llm=llm)
+    assert state.name == "겨울방학" and state.start_date is None and state.end_date is None
+    assert not response.ui_blocks
+
+
+def test_invalid_range_and_expired_period_not_card():
+    response, state = turn("학기 이름: 겨울방학, 2027-03-01 ~ 2027-02-28")
+    assert not response.ui_blocks
+    response, state = turn("종료일 2027-03-31", state)
+    assert response.ui_blocks
+    response, state = turn("학기 이름: 지난 학기, 2026-01-01 ~ 2026-06-30")
+    assert not response.ui_blocks and state.draft_id is None
+
+
+def test_revision_changes_draft_and_plain_approval_is_not_save():
+    _, state = turn("학기 이름: 겨울방학, 2026-12-21 ~ 2027-02-28")
+    first_id = state.draft_id
+    response, state = turn("확정할게", state)
+    assert state.draft_id == first_id and response.ui_blocks[0].ref["status"] == "pending"
+    response, state = turn("종료일 2027-03-01", state)
+    assert state.draft_id != first_id and response.ui_blocks[0].ref["end_date"] == "2027-03-01"

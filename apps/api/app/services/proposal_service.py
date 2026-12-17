@@ -59,43 +59,48 @@ def _out(p: ChangeProposal) -> ProposalOut:
 
 
 async def create_proposal(db: AsyncSession, user_id: str, week_start: date, data: ProposalCreate) -> ProposalOut:
-    changes = [c.to_json() for c in data.changes]
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        # 대상 작업 확인 (없거나 다른 사용자 → 404, 완료·건너뜀 → 409)
-        targets: dict[int, Task] = {}
-        for c in changes:
-            task = targets.get(c["task_id"]) or await task_repository.get_task(db, user_id, c["task_id"])
-            if task is None:
-                raise NotFoundError(TASK_NOT_FOUND)
-            if task.archived_at is not None:
-                raise ConflictError(TASK_ARCHIVED)
-            if task.status not in ADJUSTABLE:
-                raise ConflictError("완료했거나 건너뛴 작업은 조정할 수 없습니다.")
-            targets[task.id] = task
+        return await create_proposal_locked(db, user_id, week_start, data)
 
-        current, row = await planning_service.load_figures(db, user_id, week_start)
 
-        # 사본에 변경을 적용해 조정 후 영향을 계산한다 (실제 작업은 그대로)
-        week_tasks = await task_repository.list_week_load_tasks(db, user_id, week_start)
-        sims = {t.id: _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start) for t in week_tasks}
-        for tid, t in targets.items():
-            sims.setdefault(tid, _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start))
-        for c in changes:
-            apply_change(sims[c["task_id"]], c)
-        after = planning_service.compute_load(
-            row.minutes if row else None, _remaining_for_week(sims.values(), week_start),
-            get_settings().planning_buffer_percent,
-        )
+async def create_proposal_locked(db: AsyncSession, user_id: str, week_start: date, data: ProposalCreate) -> ProposalOut:
+    """기존 사용자 잠금·트랜잭션 안에서 카드와 함께 조정안 생성."""
+    changes = [c.to_json() for c in data.changes]
+    # 대상 작업 확인 (없거나 다른 사용자 → 404, 완료·건너뜀 → 409)
+    targets: dict[int, Task] = {}
+    for c in changes:
+        task = targets.get(c["task_id"]) or await task_repository.get_task(db, user_id, c["task_id"])
+        if task is None:
+            raise NotFoundError(TASK_NOT_FOUND)
+        if task.archived_at is not None:
+            raise ConflictError(TASK_ARCHIVED)
+        if task.status not in ADJUSTABLE:
+            raise ConflictError("완료했거나 건너뛴 작업은 조정할 수 없습니다.")
+        targets[task.id] = task
 
-        proposal = ChangeProposal(
-            user_id=user_id, week_start=week_start,
-            base_plan_version=await user_repository.get_plan_version(db, user_id),
-            reason=data.reason, changes=changes,
-            impact={"current": current.model_dump(), "after_proposal": after.model_dump()},
-        )
-        await proposal_repository.add(db, proposal)
-        return _out(proposal)
+    current, row = await planning_service.load_figures(db, user_id, week_start)
+
+    # 사본에 변경을 적용해 조정 후 영향을 계산한다 (실제 작업은 그대로)
+    week_tasks = await task_repository.list_week_load_tasks(db, user_id, week_start)
+    sims = {t.id: _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start) for t in week_tasks}
+    for tid, t in targets.items():
+        sims.setdefault(tid, _Sim(t.est_minutes, t.status, t.progress_percent, t.week_start))
+    for c in changes:
+        apply_change(sims[c["task_id"]], c)
+    after = planning_service.compute_load(
+        row.minutes if row else None, _remaining_for_week(sims.values(), week_start),
+        get_settings().planning_buffer_percent,
+    )
+
+    proposal = ChangeProposal(
+        user_id=user_id, week_start=week_start,
+        base_plan_version=await user_repository.get_plan_version(db, user_id),
+        reason=data.reason, changes=changes,
+        impact={"current": current.model_dump(), "after_proposal": after.model_dump()},
+    )
+    await proposal_repository.add(db, proposal)
+    return _out(proposal)
 
 
 async def get_proposal(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalOut:

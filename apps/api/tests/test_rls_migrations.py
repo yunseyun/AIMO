@@ -9,6 +9,10 @@ VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
 
 
 def test_every_table_enables_rls_in_a_migration():
-    rls_sources = [p.read_text() for p in VERSIONS.glob("*.py") if "ENABLE ROW LEVEL SECURITY" in p.read_text()]
+    rls_sources = [
+        p.read_text(encoding="utf-8")
+        for p in VERSIONS.glob("*.py")
+        if "ENABLE ROW LEVEL SECURITY" in p.read_text(encoding="utf-8")
+    ]
     missing = [t for t in Base.metadata.tables if not any(f'"{t}"' in src for src in rls_sources)]
     assert not missing, f"RLS를 켜지 않은 테이블: {missing}. 테이블을 만드는 마이그레이션에서 ENABLE ROW LEVEL SECURITY를 실행하세요"

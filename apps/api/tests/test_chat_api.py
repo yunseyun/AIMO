@@ -928,3 +928,30 @@ async def test_chat_blocks_unauthorized_conversation(
 
     assert conversations.status_code == 200
     assert conversations.json() == []
+
+
+async def test_chat_preserves_server_ui_blocks(chat_api, monkeypatch):
+    """서버가 만든 테스트 카드가 응답과 메시지 이력에 동일하게 남는다."""
+    from app.schemas.conversation import UiBlock
+
+    # 전달 경로 테스트용 가짜 카드: 실제 학기 생성/확정은 하지 않는다.
+    block = UiBlock(type="semester_card", ref={
+        "draft_id": "s-test", "status": "pending", "mode": "create",
+        "semester_id": None, "name": "테스트 학기",
+        "start_date": "2026-12-21", "end_date": "2027-02-28",
+    })
+    agent = Mock(spec=["run"])
+    agent.run.return_value = MessageResponse(content="학기 정보를 확인해 주세요.", ui_blocks=[block])
+    monkeypatch.setattr(chat_router, "build_chat_agent", lambda **kwargs: agent)
+
+    response = await chat_api.post("/chat", headers=auth(USER_A), json={"message": "학기 설정"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    expected = [block.model_dump(mode="json")]
+    assert body["ui_blocks"] == expected
+
+    history = await chat_api.get(f"/conversations/{body['conversation_id']}/messages", headers=auth(USER_A))
+    assert history.status_code == 200, history.text
+    assert history.json()[0]["ui_blocks"] == []
+    assert history.json()[-1]["id"] == body["message_id"]
+    assert history.json()[-1]["ui_blocks"] == expected
