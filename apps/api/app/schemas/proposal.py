@@ -79,3 +79,22 @@ class ChangeLogOut(BaseModel):
     before: Any
     after: Any
     created_at: UtcDatetime
+
+
+class TaskTitle(BaseModel):
+    id: int
+    title: str
+
+
+class ProposalHistoryItem(BaseModel):
+    """GET /proposals 목록 항목. 조정안과 그 변경 이력을 함께 담는다."""
+
+    id: int
+    status: str
+    week_start: date
+    reason: str
+    changes: list[dict[str, Any]]
+    created_at: UtcDatetime
+    decided_at: UtcDatetime | None  # 승인·거절 시각. pending이면 null. 되돌린 시각은 revert 이력의 created_at
+    logs: list[ChangeLogOut]  # 승인(apply)·되돌리기(revert) 이력, 오래된 순
+    tasks: list[TaskTitle]  # changes·logs가 가리키는 작업의 제목 (보관한 작업 포함)

@@ -137,6 +137,7 @@ Swagger: `{API_URL}/docs`
 | POST | `/proposals/{id}/approve` | 승인 → 작업 실제 반영 + 변경 이력. `base_plan_version`이 현재 계획 버전과 다르면 `409` | F | 확정 |
 | POST | `/proposals/{id}/reject` | 거절 | F | 확정 |
 | GET | `/proposals/{id}/logs` | 변경 이력 조회 | F | 확정 |
+| GET | `/proposals?status=&limit=` | 전체 변경 이력. 내 조정안 최신순 + 각 이력·관련 작업 제목. 아래 [전체 변경 이력](#get-proposals-전체-변경-이력) 참고 | F | 구현 |
 | POST | `/proposals/{id}/revert` | [재계획 되돌리기]. 승인 이후 계획이 바뀌지 않았을 때만 변경 전 작업 값을 복원한다. 아래 [재계획 되돌리기](#post-proposalsidrevert-초안) 참고 | F | 초안 |
 
 ### 채팅 · 대화
@@ -566,6 +567,35 @@ Swagger: `{API_URL}/docs`
 
 ## POST /chat 응답 계약(초안)
 
+
+
+### GET /proposals (전체 변경 이력)
+
+설정 화면의 "전체 변경 이력"과 운영 요건 "승인된 계획 변경의 성공·실패 이력 조회"용이다. 조정안 하나의 이력만 볼 때는 `GET /proposals/{id}/logs`를 쓴다.
+
+- 내 조정안을 최신순(`id` 내림차순)으로 반환한다. 다른 사용자 조정안은 포함하지 않는다.
+- `status`(선택): `pending`·`approved`·`rejected`·`reverted` 중 하나로 거른다. 다른 값이면 `422`.
+- `limit`(선택): 1~100, 기본 50. 범위를 벗어나면 `422`.
+- 항목: `id`, `status`, `week_start`, `reason`, `changes`(조정안 생성 때 보낸 그대로), `created_at`, `decided_at`(승인·거절 시각, `pending`이면 `null`), `logs`, `tasks`.
+  - `logs`: `GET /proposals/{id}/logs`와 같은 형식으로 오래된 순이다. 승인 전이거나 거절한 조정안은 `[]`. 되돌린 조정안은 `apply` 뒤에 `revert` 이력이 붙고, 되돌린 시각은 `revert` 이력의 `created_at`이다.
+  - `tasks`: `changes`·`logs`가 가리키는 작업의 `{id, title}`이다. 보관한 작업도 제목을 보여준다.
+
+응답 예시 (`200`)
+
+```json
+[
+  {
+    "id":12,"status":"reverted","week_start":"2026-11-23","reason":"이번 주 가용 시간이 줄어 발표 초안을 다음 주로 옮겨요.",
+    "changes":[{"task_id":4,"action":"assign_week","week_start":"2026-11-30"}],
+    "created_at":"2026-11-23T05:20:00Z","decided_at":"2026-11-23T05:21:00Z",
+    "logs":[
+      {"id":1,"proposal_id":12,"kind":"apply","task_id":4,"field":"week_start","before":"2026-11-23","after":"2026-11-30","created_at":"2026-11-23T05:21:00Z"},
+      {"id":2,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":"2026-11-30","after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"}
+    ],
+    "tasks":[{"id":4,"title":"발표 초안"}]
+  }
+]
+```
 
 ### 현재 구현 범위 — AI·서비스 백엔드 기본 연동
 

@@ -11,7 +11,9 @@ from app.config import get_settings
 from app.errors import ConflictError, NotFoundError
 from app.models import ChangeLog, ChangeProposal, Task
 from app.repositories import proposal_repository, task_repository, user_repository
-from app.schemas.proposal import ChangeLogOut, Impact, ProposalCreate, ProposalDecision, ProposalOut
+from app.schemas.proposal import (
+    ChangeLogOut, Impact, ProposalCreate, ProposalDecision, ProposalHistoryItem, ProposalOut, TaskTitle,
+)
 from app.services import planning_service
 from app.services.task_service import TASK_NOT_FOUND
 
@@ -209,3 +211,29 @@ async def list_logs(db: AsyncSession, user_id: str, proposal_id: int) -> list[Ch
         if p is None:
             raise NotFoundError(PROPOSAL_NOT_FOUND)
         return [ChangeLogOut.model_validate(log) for log in await proposal_repository.list_logs(db, p.id)]
+
+
+async def list_proposals(
+    db: AsyncSession, user_id: str, *, status: str | None = None, limit: int = 50
+) -> list[ProposalHistoryItem]:
+    """전체 변경 이력. 내 조정안을 최신순으로, 각 조정안의 이력과 관련 작업 제목을 함께 돌려준다."""
+    async with db.begin():
+        proposals = await proposal_repository.list_proposals(db, user_id, status, limit)
+        logs = await proposal_repository.list_logs_for(db, [p.id for p in proposals])
+        task_ids = {c["task_id"] for p in proposals for c in p.changes if c.get("task_id") is not None}
+        task_ids |= {log.task_id for log in logs if log.task_id is not None}
+        titles = await proposal_repository.task_titles(db, user_id, task_ids)
+
+    logs_by: dict[int, list[ChangeLogOut]] = {}
+    for log in logs:
+        logs_by.setdefault(log.proposal_id, []).append(ChangeLogOut.model_validate(log))
+    items = []
+    for p in proposals:
+        ids = sorted({c["task_id"] for c in p.changes if c.get("task_id") is not None}
+                     | {log.task_id for log in logs_by.get(p.id, []) if log.task_id is not None})
+        items.append(ProposalHistoryItem(
+            id=p.id, status=p.status, week_start=p.week_start, reason=p.reason, changes=p.changes,
+            created_at=p.created_at, decided_at=p.decided_at, logs=logs_by.get(p.id, []),
+            tasks=[TaskTitle(id=i, title=titles[i]) for i in ids if i in titles],
+        ))
+    return items
