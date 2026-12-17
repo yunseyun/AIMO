@@ -7,7 +7,7 @@ import { btn } from "@/components/common/button-styles";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SeedDataButton } from "@/components/common/SeedDataButton";
 import { TaskRow } from "@/components/rail/TaskRow";
-import { useChat } from "@/hooks/useChat";
+import { useAskInChat } from "@/hooks/useAskInChat";
 import { useTaskCheck } from "@/hooks/useTaskCheck";
 import { getGoals, getRoadmap } from "@/lib/api/tasks";
 import { cn } from "@/lib/cn";
@@ -32,7 +32,7 @@ export function RoadmapPanel() {
     })),
   });
   const check = useTaskCheck();
-  const chat = useChat();
+  const chat = useAskInChat();
 
   if (goals.isPending || roadmaps.some((r) => r.isPending)) return <RoadmapSkeleton />;
   if (goals.isError || roadmaps.some((r) => r.isError)) {
@@ -78,8 +78,8 @@ export function RoadmapPanel() {
           key={r.data!.goal.id}
           roadmap={r.data!}
           renderTask={(t) => <TaskRow key={t.id} {...rowProps(t)} />}
-          onAsk={chat.send}
-          chatBusy={chat.isWaiting || chat.isLoading}
+          onAsk={chat.ask}
+          chatBusy={chat.disabled}
         />
       ))}
     </div>

@@ -279,8 +279,9 @@ export interface ProgressEvent {
   task_id: number;
   status: TaskStatus;
   percent: number;
-  note: string;
-  reason: string;
+  /** 없으면 null (Mock은 빈 문자열) */
+  note: string | null;
+  reason: string | null;
   actual_minutes: number | null;
   performed_on: string;
   recorded_at: string;
@@ -379,6 +380,52 @@ export interface ChangeLog {
   before: unknown;
   after: unknown;
   created_at: string;
+}
+
+/* ───────── 주간 회고 ───────── */
+
+/** GET·POST /reviews/weekly. 수치는 회고를 만든 시점으로 고정된다 */
+export interface WeeklyReview {
+  id: number;
+  period: { week_start: string; week_end: string };
+  metrics: {
+    completed_task_count: number;
+    partial_task_count: number;
+    postponed_task_count: number;
+    skipped_task_count: number;
+    /** 완료한 작업의 예상 분 합계 */
+    completed_est_minutes: number;
+  };
+  /** AI가 기록을 근거로 쓴 문장. 아직 쓰지 않았으면 null */
+  narrative: string | null;
+  /** 집계한 작업과 그 기준이 된 실행 기록 */
+  references: { task_id: number; event_id: number }[];
+}
+
+/* ───────── 기억 ───────── */
+
+/** GET /memories. stated 내가 말한 것 · inferred 기록에서 추론한 것 */
+export interface Memory {
+  id: number;
+  kind: "stated" | "inferred";
+  content: string;
+  /** 적용 범위. null = 전체 */
+  scope: string | null;
+  source: string;
+  evidence: Record<string, unknown>[];
+  /** 근거 기록 수 */
+  sample_size: number | null;
+  /** off면 추천에 쓰지 않는다 */
+  status: "active" | "off";
+  /** 추론한 기억은 사용자가 확인해야 추천에 쓴다 */
+  last_confirmed_at: string | null;
+}
+
+/** PATCH /memories/{id} — 보낸 필드만 수정 */
+export interface MemoryUpdate {
+  content?: string;
+  scope?: string | null;
+  status?: Memory["status"];
 }
 
 /* ───────── 보상(도토리) ───────── */

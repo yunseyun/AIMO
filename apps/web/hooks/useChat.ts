@@ -114,6 +114,8 @@ export function useChat() {
       queryKeys.load.all,
       queryKeys.rewards,
       queryKeys.proposals.all,
+      queryKeys.reviews.all,
+      queryKeys.memories,
     ]) {
       void queryClient.invalidateQueries({ queryKey });
     }

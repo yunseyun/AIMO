@@ -7,7 +7,7 @@ import { Target } from "lucide-react";
 import { btn } from "@/components/common/button-styles";
 import { EmptyState } from "@/components/common/EmptyState";
 import { SeedDataButton } from "@/components/common/SeedDataButton";
-import { useChat } from "@/hooks/useChat";
+import { useAskInChat } from "@/hooks/useAskInChat";
 import { useSemester } from "@/hooks/useSemester";
 import { getGoals, getRoadmap, updateGoal } from "@/lib/api/tasks";
 import { cn } from "@/lib/cn";
@@ -33,7 +33,7 @@ export function GoalsPanel() {
       queryFn: () => getRoadmap(g.id),
     })),
   });
-  const chat = useChat();
+  const chat = useAskInChat();
   const [editingId, setEditingId] = useState<number | null>(null);
 
   return (
@@ -41,8 +41,8 @@ export function GoalsPanel() {
       <SemesterBox />
       <button
         type="button"
-        onClick={() => chat.send("새 목표 추가하고 싶어")}
-        disabled={chat.isWaiting || chat.isLoading}
+        onClick={() => chat.ask("새 목표 추가하고 싶어")}
+        disabled={chat.disabled}
         className={cn(btn.primary, "w-full py-2.5")}
       >
         + 새 목표 추가
