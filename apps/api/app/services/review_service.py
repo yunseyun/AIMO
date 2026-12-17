@@ -1,4 +1,4 @@
-"""주간 회고 수치 (service-policy 회고 신뢰성, CLAUDE.md 5번 원칙 '없는 수치를 만들지 않는다').
+"""주간·학기 회고 수치 (service-policy 회고 신뢰성, CLAUDE.md 5번 원칙 '없는 수치를 만들지 않는다').
 B1은 실행 기록을 집계해 metrics·references를 만들고, B2는 그 근거로 narrative를 쓴다."""
 
 from datetime import date, timedelta
@@ -8,11 +8,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import NotFoundError
 from app.models import ProgressEvent, Task, WeeklyReview
-from app.repositories import review_repository, user_repository
-from app.schemas.review import NarrativeIn, ReviewMetrics, ReviewOut, ReviewPeriod
+from app.repositories import review_repository, semester_repository, user_repository
+from app.schemas.review import (
+    CompletionCount, NarrativeIn, ReviewMetrics, ReviewOut, ReviewPeriod, SemesterReviewOut, WeekMetrics,
+)
+from app.schemas.semester import SemesterOut
 from app.services import reward_service
+from app.utils.time import today_kst
 
 REVIEW_NOT_FOUND = "회고를 찾을 수 없습니다."
+SEMESTER_NOT_FOUND = "학기를 찾을 수 없습니다."
 NO_RECORDS = "이번 주에는 판단할 실행 기록이 부족해요."
 _COUNT_KEY = {
     "done": "completed_task_count",
@@ -97,3 +102,51 @@ async def set_narrative(db: AsyncSession, user_id: str, review_id: int, data: Na
         review.narrative = data.narrative
         await db.flush()
         return _out(review)
+
+
+def _monday(d: date) -> date:
+    return d - timedelta(days=d.weekday())
+
+
+def weekly_series(rows: list[tuple[ProgressEvent, Task]], first_week: date, last_week: date) -> list[WeekMetrics]:
+    """실행일이 속한 주로 기록을 나눠 주마다 compute_metrics로 센다 (주간 회고와 같은 규칙). 기록 없는 주는 0. 순수 함수."""
+    buckets: dict[date, list[tuple[ProgressEvent, Task]]] = {}
+    for event, task in rows:
+        buckets.setdefault(_monday(event.performed_on), []).append((event, task))
+    series = []
+    week = first_week
+    while week <= last_week:
+        series.append(WeekMetrics(week_start=week, metrics=compute_metrics(buckets.get(week, []))[0]))
+        week += timedelta(weeks=1)
+    return series
+
+
+async def get_semester_review(db: AsyncSession, user_id: str, semester_id: int | None) -> SemesterReviewOut:
+    """학기 리포트 근거 수치. 저장하지 않고 조회할 때 계산하며 도토리도 지급하지 않는다.
+    집계 범위는 학기 시작일부터 min(오늘, 종료일)까지이고, 그 학기 목표의 작업만 센다."""
+    today = today_kst()
+    async with db.begin():
+        if semester_id is None:
+            semester = await semester_repository.find_current(db, user_id, today)
+        else:
+            semester = await semester_repository.get(db, user_id, semester_id)
+        if semester is None:
+            raise NotFoundError(SEMESTER_NOT_FOUND)
+        until = min(today, semester.end_date)
+        if until < semester.start_date:
+            rows, counted_until = [], None
+        else:
+            rows = list(await review_repository.list_week_events(
+                db, user_id, semester.start_date, until, semester_id=semester.id))
+            counted_until = until
+        goals, goals_done, milestones, milestones_done = await review_repository.count_completion(
+            db, user_id, semester.id)
+
+    metrics, references = compute_metrics(rows)
+    weekly = weekly_series(rows, _monday(semester.start_date), _monday(counted_until)) if counted_until else []
+    return SemesterReviewOut(
+        semester=SemesterOut.model_validate(semester), counted_until=counted_until, metrics=metrics,
+        goals=CompletionCount(total=goals, completed=goals_done),
+        milestones=CompletionCount(total=milestones, completed=milestones_done),
+        weekly=weekly, references=references,
+    )
