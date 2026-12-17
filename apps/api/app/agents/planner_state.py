@@ -37,6 +37,8 @@ class PlannerTurnInput(AgentBaseModel):
 
     horizon_weeks: Literal[1, 2] = 2
 
+    buffer_percent: int = Field(default=20, ge=0, le=100)
+
     weekly_context: list[WeeklyPlanningContext]
 
     preferences: list[NonEmptyString] = Field(
@@ -168,7 +170,7 @@ def render_planner_result(
     }
 
     lines = [
-        "[테스트용 시간 검증 데이터]",
+        "[주차별 시간 검증 데이터]",
         "아직 저장하지 않은 로드맵 초안이에요.",
     ]
 

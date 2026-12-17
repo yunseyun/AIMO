@@ -9,9 +9,7 @@ from app.agents.planner_schemas import (
 
 from .system import SYSTEM_PROMPT
 
-from app.agents.tools.planner_capacity import (
-    DEFAULT_MOCK_BUFFER_PERCENT,
-)
+from app.services.planning_service import compute_load
 
 PLANNER_PROMPT = """
 # 1. 역할 및 범위
@@ -245,11 +243,10 @@ def build_planner_messages(
 
         else:
 
-            usable_minutes = (
-                available
-                * (100 - DEFAULT_MOCK_BUFFER_PERCENT)
-                // 100
-            )
+            usable_minutes = compute_load(
+                available, week.remaining_minutes, request.buffer_percent,
+            ).usable_minutes
+            assert usable_minutes is not None
 
             preferred_new_minutes = max(
                 0,

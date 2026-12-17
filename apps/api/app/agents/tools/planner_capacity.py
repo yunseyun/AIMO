@@ -1,9 +1,11 @@
 
-"""Planner 전용 주차별 시간 검증 Mock Tool."""
+"""Planner 전용 주차별 시간 검증: 스냅샷과 B1의 공통 부하 계산 사용."""
 
 from typing import Literal
 
 from pydantic import Field
+
+from app.services.planning_service import compute_load
 
 from app.agents.errors import (
     AgentErrorCode,
@@ -33,8 +35,7 @@ from .registry import ToolRegistry
 from .executor import ToolExecutor
 
 
-# Mock 환경에서 사용하는 기본 여유 비율.
-# 실제 연동 시에는 서비스 백엔드 설정을 사용한다.
+# 독립 계산 호출의 기본값. 통합 채팅은 PlannerRequest의 서버 설정을 사용한다.
 DEFAULT_MOCK_BUFFER_PERCENT = 20
 
 
@@ -82,6 +83,7 @@ class WeeklyCapacityResult(WeeklyArguments):
 
     feasible: bool | None
 
+    # 기존 직렬화 계약 유지: DB에 직접 쓰지 않는 스냅샷 도구임을 나타내던 필드.
     mock: Literal[True]
 
 
@@ -161,7 +163,7 @@ def calculate_week_capacity(
     *,
     buffer_percent: int = DEFAULT_MOCK_BUFFER_PERCENT,
 ) -> WeeklyCapacityResult:
-    """기존 서비스 백엔드의 부하 계산 규칙을 따르는 Mock 계산."""
+    """서버가 제공한 주차별 스냅샷을 B1 공통 계산 함수로 검증한다."""
 
     _check_buffer_percent(buffer_percent)
 
@@ -177,77 +179,38 @@ def calculate_week_capacity(
         context.model_dump()
     )
 
-    available = context.available_minutes
-    existing = context.remaining_minutes
-
-    total = existing + proposed_minutes
-
-    common = {
-        "week_start": context.week_start.isoformat(),
-        "available_minutes": available,
-        "availability_confirmed": (
-            context.availability_confirmed
-        ),
-        "existing_remaining_minutes": existing,
-        "proposed_minutes": proposed_minutes,
-        "remaining_minutes": total,
-        "mock": True,
-    }
-
-    # 가용 시간이 없는 경우 검증 불가 상태를 반환한다.
-    # 가용 시간 0분과 구분해야 한다.
-    if available is None:
-
-        return WeeklyCapacityResult(
-            **common,
-            usable_minutes=None,
-            overload_minutes=None,
-            over_available_minutes=None,
-            load_status=None,
-            feasible=None,
-        )
-
-    # 정수 나눗셈으로 배정 한도를 내림 처리한다.
-    usable = available * (100 - buffer_percent) // 100
-
-    overload = max(0, total - usable)
-
-    over_available = max(0, total - available)
-
-    if over_available > 0:
-        status = "needs_adjustment"
-
-    elif overload > 0:
-        status = "using_buffer"
-
-    else:
-        status = "within"
-
+    figures = compute_load(
+        context.available_minutes,
+        context.remaining_minutes + proposed_minutes,
+        buffer_percent,
+    )
     return WeeklyCapacityResult(
-        **common,
-        usable_minutes=usable,
-        overload_minutes=overload,
-        over_available_minutes=over_available,
-        load_status=status,
-        feasible=(over_available == 0),
+        week_start=context.week_start.isoformat(),
+        availability_confirmed=context.availability_confirmed,
+        existing_remaining_minutes=context.remaining_minutes,
+        proposed_minutes=proposed_minutes,
+        mock=True,
+        **figures.model_dump(),
     )
 
 
 # ==================================================
-# 5. Planner 전용 Mock Tool 등록
+# 5. Planner 전용 스냅샷 Tool 등록
 # ==================================================
 
 def create_planner_capacity_registry(
     request: PlannerRequest,
     *,
     user_id: str,
-    buffer_percent: int = DEFAULT_MOCK_BUFFER_PERCENT,
+    buffer_percent: int | None = None,
 ) -> ToolRegistry:
-    """현재 계획 요청의 주간 맥락만 사용하는 Mock Registry."""
+    """현재 계획 요청의 주간 맥락만 사용하는 읽기 전용 Registry."""
 
     if not is_valid_user_id(user_id):
         raise ValueError("유효하지 않은 사용자 정보입니다.")
 
+    if buffer_percent is None:
+        buffer_percent = request.buffer_percent
     _check_buffer_percent(buffer_percent)
 
     # 호출 이후 외부 객체가 변경되어도 영향을 받지 않도록
@@ -318,7 +281,7 @@ def check_draft_capacity(
     draft: PlannerDraftResponse,
     *,
     user_id: str,
-    buffer_percent: int = DEFAULT_MOCK_BUFFER_PERCENT,
+    buffer_percent: int | None = None,
 ) -> CapacityCheckedDraft | ErrorResponse:
     """모든 목표의 신규 작업량을 주차별로 합산하여 검증한다."""
 
@@ -331,6 +294,8 @@ def check_draft_capacity(
         if not is_valid_user_id(user_id):
             raise ValueError("유효하지 않은 사용자입니다.")
 
+        if buffer_percent is None:
+            buffer_percent = request.buffer_percent
         _check_buffer_percent(buffer_percent)
 
         request = PlannerRequest.model_validate(
