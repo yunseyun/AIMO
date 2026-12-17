@@ -36,7 +36,7 @@ def parse_review_turn(message: str, today: date) -> ReviewIntent | None:
             return ReviewIntent('clarify')
         return ReviewIntent('followup', week, followups[dated[2]])
     if text in ('주간 회고', '주간 회고하기', '주간 회고 만들어줘', '이번 주 나 어땠어', '지난주 나 어땠어',
-                '지난 주 나 어땠어', '이번 주 정리해줘', '지난주 정리해줘'):
+                '지난 주 나 어땠어', '이번 주는 어땠어', '이번 주 어땠어', '지난주는 어땠어', '지난 주는 어땠어', '이번 주 정리해줘', '지난주 정리해줘'):
         return ReviewIntent('generate', monday - timedelta(days=7) if text.startswith(('지난주','지난 주')) else monday)
     match = re.fullmatch(r'(이번\s*주|지난\s*주|다음\s*주|\d{4}-\d{2}-\d{2})(?:\s*주)?\s*회고(?:하기|\s*(?:해\s*줘(?:요)?|해\s*주세요|만들어\s*줘(?:요)?|보여\s*줘(?:요)?))?', text)
     if match:
@@ -157,7 +157,8 @@ def sections(ctx: ReviewContext, focus: Focus) -> tuple[str, ...]:
     by_id = {e.event_id:e for e in ctx.evidence}
     results = [by_id[i] for i in focus.result_event_ids]
     if ctx.achievements:
-        summary = '목표 또는 중간 결과물의 달성을 확인한 주예요.'
+        a = ctx.achievements[0]
+        summary = f'{_quoted(a.title)} {"목표" if a.kind == "goal" else "중간 결과물"}의 달성을 기록한 주예요.'
     elif results:
         summary = f'{_quoted(results[0].goal)} 목표를 향한 실행 기록이 있어요.'
     else:
@@ -213,6 +214,12 @@ def render(ctx: ReviewContext, focus: Focus) -> str:
 
 def followup_text(narrative: str, section: str) -> str:
     # Previously stored narratives are historical reports, not fresh LLM context.
+    if section == 'basis':
+        # Show reference-bearing sentences, not the entire report. Legacy free text is not parsed as evidence.
+        if not all(f'{i}. {heading}\n' in narrative for i, heading in enumerate(HEADINGS,1)):
+            return '저장된 회고의 집계 참조를 아래에서 확인할 수 있어요. 이전 서술의 개별 근거는 분리되어 있지 않아요.'
+        lines = [line for line in narrative.splitlines() if re.search(r'\(기록 #\d+|\(변경 기록 #\d+|달성 확인 \(#\d+|서로 다른 작업 기록 #\d+', line)]
+        return '회고를 만들 때 참고한 기록이에요.\n' + ('\n'.join(lines[:15]) if lines else '별도로 표시된 대표 근거가 없어요.')
     index = {'results':2,'blockers':3,'next':5}.get(section)
     if index:
         marker = f'{index}. {HEADINGS[index-1]}\n'

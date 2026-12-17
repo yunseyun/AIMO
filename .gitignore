@@ -19,3 +19,6 @@ out/
 # Local DB / OS
 *.db
 .DS_Store
+
+# Local AI evaluation reports
+/apps/api/qa03-*.json

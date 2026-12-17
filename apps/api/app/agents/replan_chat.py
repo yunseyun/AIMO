@@ -37,6 +37,7 @@ class AlternativeIntent:
 @dataclass(frozen=True)
 class ClarifyIntent:
     decision: bool = False
+    hold: bool = False
 
 
 AUTO_REASON = '가용 시간 기준 조정: '
@@ -60,6 +61,9 @@ _UNSAFE = re.compile(r'[?？;；\n\r"“”‘’]|(?:^|\s)(?:만약|혹시|친�
 
 def parse_replan_turn(message: str, today: date):
     text = message.strip()
+    # Negative approval is not approval or rejection. Keep it outside goal extraction.
+    if re.fullmatch(r'조정안\s*(?:승인하지\s*마(?:세요)?|아직\s*승인하지\s*마(?:세요)?|승인\s*보류해\s*줘(?:요)?)[.!。！]?', text):
+        return ClarifyIntent(hold=True)
     if _UNSAFE.search(text):
         return None
     explicit = explicit_availability(text, today)

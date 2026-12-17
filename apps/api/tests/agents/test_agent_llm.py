@@ -497,5 +497,5 @@ def test_chat_runtime_prompt_rules(
     assert "현재 연동된 기능의 범위" in prompt
     assert "get_weekly_tasks뿐이다" in prompt
     assert "구조화된 function_call" in prompt
-    assert "장기 기억 저장은 아직 지원하지 않는다" in prompt
+    assert "이 일반 대화 경로에서는 직접 실행할 수 없다" in prompt
     assert "조회하겠다는 약속만 남기고" in prompt

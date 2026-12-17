@@ -1,5 +1,6 @@
 """Isolated API smoke check. Never points the app at the configured application DB."""
 import argparse
+import json
 import asyncio
 from contextlib import ExitStack
 from datetime import timedelta
@@ -65,7 +66,11 @@ def card(response, kind):
     raise CheckFailed(f'{kind} 미반환. 직전 AI 응답을 확인하세요.')
 
 
-async def journey(app, settings):
+async def journey(app, settings, *, qa=False, quiet=False, marks=None, turns=None):
+    def mark(label):
+        if marks is not None:
+            marks.append(label)
+        print(f"[PASS] {label}")
     import httpx
     import jwt
     from app.utils.time import today_kst
@@ -73,13 +78,14 @@ async def journey(app, settings):
     today = today_kst()
     monday = today - timedelta(days=today.weekday())
     end = today + timedelta(days=55)
-    def auth():
+    def auth(user=None):
         now = int(time.time())
         return {'Authorization': 'Bearer ' + jwt.encode({
-            'sub': str(uuid4()), 'aud': 'authenticated',
+            'sub': user or str(uuid4()), 'aud': 'authenticated',
             'iss': settings.supabase_url + '/auth/v1', 'iat': now, 'exp': now + 3600,
         }, settings.supabase_jwt_secret, algorithm='HS256')}
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://smoke.invalid', headers=auth()) as api:
+    synthetic_user = str(uuid4())
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://smoke.invalid', headers=auth(synthetic_user)) as api:
         async def request(method, path, *, expected=200, **kwargs):
             r = await api.request(method, path, **kwargs)
             # No auth headers, URLs of external providers, or raw exception traces are printed.
@@ -92,15 +98,21 @@ async def journey(app, settings):
         start = await request('POST', '/chat/start', json=body)
         require(start['assistant_message'] is not None, '학기 시작 질문 누락')
         require(await request('POST', '/chat/start', json=body) == start, '시작 요청 중복 처리 실패')
-        print('[PASS] 최초 질문 / 중복 시작 요청')
+        mark('최초 질문 / 중복 시작 요청')
         cid = start['conversation_id']
 
         async def send(text, action=None):
             body = {'conversation_id': cid, 'message': text}
             if action is not None:
                 body['action'] = action
-            response = await request('POST', '/chat', json=body)
-            print('사용자:', text, '\nAI:', response['content'])
+            started = time.perf_counter()
+            try:
+                response = await request('POST', '/chat', json=body)
+            finally:
+                if turns is not None:
+                    turns.append(round(time.perf_counter()-started, 4))
+            if not quiet:
+                print('사용자:', text, '\nAI:', response['content'])
             return response
 
         async def confirm(kind, draft):
@@ -121,7 +133,7 @@ async def journey(app, settings):
         sid = card(saved, 'semester_card')['semester_id']
         require((await status(sd))['result'] == {'semester_id': sid}, '학기 확정 원장 불일치')
         require(await confirm('semester', sd) == saved, '학기 확정 재시도 불일치')
-        print('[PASS] 학기 초안 / 승인 / 타인 접근 차단')
+        mark('학기 초안 / 승인 / 타인 접근 차단')
 
         for week in (monday, monday + timedelta(days=7)):
             await send(f'{week} 가용 시간: 480분')
@@ -144,7 +156,7 @@ async def journey(app, settings):
         require((await status(gd))['result'] == {'goal_ids': [gid]}, '목표 확정 원장 불일치')
         require(await confirm('goal', gd) == saved, '목표 확정 재시도 불일치')
         require((await request('GET', f'/goals/{gid}'))['semester_id'] == sid, '목표 학기 연결 실패')
-        print('[PASS] Coach / Planner / 목표 원장 / 승인')
+        mark('Coach / Planner / 목표 원장 / 승인')
 
         tasks = await request('GET', '/tasks', params={'week_start': str(monday)})
         eligible = [t for t in tasks if t['status'] == 'todo' and t['est_minutes'] > 0]
@@ -165,7 +177,7 @@ async def journey(app, settings):
         require((await request('GET', f'/tasks/{tid}'))['week_start'] is None, '승인 후 미배정 실패')
         await request('POST', f'/proposals/{proposal}/revert')
         require((await request('GET', f'/tasks/{tid}'))['week_start'] == str(monday), '되돌리기 실패')
-        print('[PASS] Adjuster / 승인 / 거절 / 되돌리기')
+        mark('Adjuster / 승인 / 거절 / 되돌리기')
 
         await send(f'작업 #{tid} 절반 했어')
         require((await request('GET', f'/tasks/{tid}'))['progress_percent'] == 50, '부분 완료 저장 실패')
@@ -179,7 +191,7 @@ async def journey(app, settings):
         require((await request('GET', f'/goals/{gid}'))['status'] == 'done', '목표 완료 실패')
         require('새로운 목표' in response['content'], '후속 질문 누락')
         require((await request('GET', '/rewards'))['acorns'] == reward['acorns'] + 30, '목표 보상 불일치')
-        print('[PASS] 실행 기록 / 보상 / 목표 달성 및 후속 질문')
+        mark('실행 기록 / 보상 / 목표 달성 및 후속 질문')
 
         # Learner 명시적 선호 / 원본 대화와 기억의 분리. Real 모드도 이 경로는 LLM을 호출하지 않는다.
         require(not await request('GET', '/memories'), '초기 기억이 비어 있지 않음')
@@ -195,7 +207,7 @@ async def journey(app, settings):
         require((await request('GET', '/memories'))[0]['status'] == 'off', '기억 끄기 실패')
         await send(f'기억 #{mid} 삭제')
         require(not await request('GET', '/memories'), '기억 삭제 실패')
-        print('[PASS] Learner / 동의 / 저장 / 중복 방지 / 끄기 / 삭제')
+        mark('Learner / 동의 / 저장 / 중복 방지 / 끄기 / 삭제')
 
         before = await request('GET', '/rewards')
         ref = card(await send('이번 주 나 어땠어?'), 'review_panel')
@@ -209,19 +221,42 @@ async def journey(app, settings):
         require(card(await send('회고 근거 알려줘'), 'review_panel') == ref, '회고 후속 대화 주차 불일치')
         require(await request('POST', '/reviews/weekly', json={'week_start': str(monday)}) == report, '회고 중복 생성')
         require(await request('GET', '/rewards') == after, '회고 보상 중복 지급')
-        print('[PASS] Reflector / 회고 근거 / 저장 / 후속 대화 / 중복 보상 방지')
+        mark('Reflector / 회고 근거 / 저장 / 후속 대화 / 중복 보상 방지')
+        if qa:
+            from qa_scenarios import extra_cases
+            async def inspect_candidates():
+                from app.db.session import SessionLocal
+                from app.services.conversation_service import get_agent_state
+                from app.agents.chat_state import ChatAgentState
+                async with SessionLocal() as db:
+                    snapshot = await get_agent_state(db, synthetic_user, cid)
+                return ChatAgentState.from_storage(snapshot.agent_state).goal_context.state.candidates
+            await extra_cases(request, send, card, require, today, monday, mark,
+                              inspect_candidates=inspect_candidates if settings.ai_mode == 'real' else None)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mode', choices=('mock', 'real'), default='mock')
     parser.add_argument('--max-calls', type=int, default=30)
+    parser.add_argument('--qa', action='store_true', help='Run additional QA scenarios')
+    parser.add_argument('--quiet', action='store_true', help='Do not print model text')
+    parser.add_argument('--report', type=Path, help='Write sanitized JSON metrics (new file only)')
     args = parser.parse_args()
+    report = args.report.resolve() if args.report else None
+    if report and report.exists():
+        parser.error('--report must name a new file')
     if not 1 <= args.max_calls <= 100:
         parser.error('--max-calls must be 1..100')
     os.chdir(API_ROOT)
     sys.path.insert(0, str(API_ROOT))
     budget = None
+    metrics = None
+    marks = []
+    turns = []
+    start = time.perf_counter()
+    passed = False
+    failure = None
     try:
         with TemporaryDirectory(prefix='aimo-smoke-') as temp, ExitStack() as stack:
             db_path = Path(temp) / 'smoke.db'
@@ -241,29 +276,45 @@ def main():
             from app.main import app
             from app.agents import llm_client, agent_llm, goal_setting, planner
             budget = CallBudget(0 if args.mode == 'mock' else args.max_calls, llm_client.get_client, llm_client.LLMError)
+            from qa_metrics import Metrics
+            metrics = Metrics(0 if args.mode == 'mock' else args.max_calls, llm_client.LLMError)
             for module in (llm_client, agent_llm, goal_setting, planner):
-                stack.enter_context(patch.object(module, 'get_client', budget))
+                def measured_factory(stage=module.__name__.rsplit('.', 1)[-1]):
+                    return metrics.wrap(budget(), stage)
+                stack.enter_context(patch.object(module, 'get_client', measured_factory))
             async def run():
                 try:
-                    await journey(app, settings)
+                    await journey(app, settings, qa=args.qa, quiet=args.quiet, marks=marks, turns=turns)
                 finally:
                     await engine.dispose()
             asyncio.run(run())
-            require(budget.denied == 0, '허용된 LLM 호출 한도를 초과하려는 요청이 발생했습니다.')
-            require(args.mode != 'real' or budget.used > 0, '실제 LLM 호출 없이 종료됨')
+            require(budget.denied == 0 and metrics.denied == 0, '허용된 LLM 호출 한도를 초과하려는 요청이 발생했습니다.')
+            require(args.mode != 'real' or metrics.attempts > 0, '실제 LLM 호출 없이 종료됨')
             print(f'[PASS] {args.mode} smoke check / LLM 호출 시도 {budget.used}회')
-        return 0
+        passed = True
     except CheckFailed as exc:
+        failure = "assertion"
         print('[FAIL]', exc, file=sys.stderr)
     except ModuleNotFoundError as exc:
+        failure = "missing_dependency"
         print('[FAIL] 필요한 모듈을 불러오지 못했습니다:', exc.name, file=sys.stderr)
     except Exception as exc:
+        failure = type(exc).__name__
         # Never print provider errors containing credentials or configured DB URLs.
         print('[FAIL] 실행 오류:', type(exc).__name__, file=sys.stderr)
     finally:
         if budget is not None:
             print('LLM 호출 시도:', budget.used)
-    return 1
+        if report:
+            from qa_metrics import Metrics
+            summary = (metrics or Metrics(0, RuntimeError)).summary()
+            payload = {"mode": args.mode, "qa": args.qa, "passed": passed, "failure": failure,
+                       "cases_passed": marks, "chat_seconds": turns, "client_attempts": budget.used if budget else 0,
+                       "client_denied": budget.denied if budget else 0,
+                       "elapsed_seconds": round(time.perf_counter()-start, 4), **summary}
+            with report.open('x', encoding='utf-8') as f:
+                json.dump(payload, f, ensure_ascii=False, indent=2)
+    return 0 if passed else 1
 
 
 if __name__ == '__main__':

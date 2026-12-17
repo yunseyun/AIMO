@@ -745,7 +745,7 @@ async def review_chat_turn(db: AsyncSession, user_id: str, conversation_id: int 
                     content += '\n\n집계 기준 참조: ' + (refs or '없음')
                     if len(row.references) > 30:
                         content += ' (나머지는 저장된 회고의 references에서 확인할 수 있어요.)'
-                    content += '\n사유·달성·변경의 추가 근거는 위 회고에 표시된 ID를 참고해 주세요.'
+                    content += '\n집계 참조와 대표 서술 근거는 다를 수 있어요.'
                 blocks = [UiBlock(type='review_panel', ref={'week_start': week.isoformat()})]
         else:
             content = ('회고할 주를 알려주세요. 이번 주 회고하기, 지난주 회고하기 또는 '
@@ -778,7 +778,7 @@ async def memory_chat_turn(db: AsyncSession, user_id: str, conversation_id: int 
         by_id = {m.id: m for m in memories}
         action, pref = intent.action, intent.preference
         if action == 'suggest':
-            content = (f'다음 계획에 {pref.content}라는 선호를 참고할까요? 아직 저장하지 않았어요. '
+            content = (f'다음 계획에 ‘{pref.content}’라는 선호를 참고할까요? 아직 저장하지 않았어요. '
                        f'저장하려면 다음과 같이 알려주세요: 기억해: {pref.content}')
         elif action == 'save':
             same_scope = []

@@ -84,3 +84,9 @@ PR 준비: 작업을 별도 브랜치에 정리하고 `git status --short`, `git
 - 통합 옵션은 기억과 회고 채팅 경로까지 켠다. 기존 회고 생성 API 역시 같은 옵트인 Reflector 경로를 사용한다. GET 및 DB 스키마는 그대로다.
 - LLM은 근거·다음 행동 후보 ID만 추천하고 서버가 문장을 조합한다. 오류는 근거 기반 기본 문장으로 대체한다. 실제 기록과 보상은 B1 서비스가 관리한다.
 - `python -m pytest tests/agents/test_reflector.py tests/test_reflector_chat.py tests/test_reviews_api.py tests/test_semester_review_api.py -v` 후 전체 pytest, mock smoke 및 프론트 타입/빌드 검증. Real 추천 품질과 운영 환경은 별도 검증.
+
+## QA-03 — 반복 평가 및 오류 대응
+
+- `docs/qa-03-ai-evaluation.md`에 공식 평가 항목별 근거, 미검증 항목, 실행 방법을 정리했다.
+- 기존 smoke를 유지하며 `scripts/evaluate_ai.py`에서 확장 시나리오를 별도 프로세스와 임시 DB로 반복한다. Real은 명시적으로 선택하고 전체 호출 수를 제한한다. 토큰/지연 시간은 응답 메타데이터만 기록한다. 실제 요율과 usage가 없으면 비용은 추정하지 않는다.
+- 이전 문서의 미연동 설명은 각 B2-03~08 연동 이후 현재 코드와 맞춰 읽는다. 실제 배포 활성화 여부는 팀 검증 후 결정한다.
