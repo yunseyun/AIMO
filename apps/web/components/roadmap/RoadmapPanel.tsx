@@ -79,7 +79,7 @@ export function RoadmapPanel() {
           roadmap={r.data!}
           renderTask={(t) => <TaskRow key={t.id} {...rowProps(t)} />}
           onAsk={chat.send}
-          chatBusy={chat.isWaiting}
+          chatBusy={chat.isWaiting || chat.isLoading}
         />
       ))}
     </div>

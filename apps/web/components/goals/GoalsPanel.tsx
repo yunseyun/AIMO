@@ -42,7 +42,7 @@ export function GoalsPanel() {
       <button
         type="button"
         onClick={() => chat.send("새 목표 추가하고 싶어")}
-        disabled={chat.isWaiting}
+        disabled={chat.isWaiting || chat.isLoading}
         className={cn(btn.primary, "w-full py-2.5")}
       >
         + 새 목표 추가

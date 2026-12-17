@@ -2,9 +2,32 @@ import { ApiError } from "@/lib/api/client";
 import { formatMinutes } from "@/lib/format";
 import { withObjectParticle } from "@/lib/navigation";
 import { mockDb } from "@/mocks/db";
+import {
+  collectGoal,
+  collectSemester,
+  findDraft,
+  findReceipt,
+  FIRST_QUESTION,
+  reviewSemester,
+  runAction,
+  saveReceipt,
+  startGoal,
+  type MockReply,
+} from "@/mocks/onboarding";
 import { createProposal } from "@/mocks/proposals";
 import { computeLoadFigures, recordAvailability, recordProgress } from "@/mocks/tasks";
-import type { ChatRequest, ChatResponse, ProposalChange, Task } from "@/types/api";
+import type {
+  ChatRequest,
+  ChatResponse,
+  ChatStartRequest,
+  ChatStartResponse,
+  Conversation,
+  DraftState,
+  ProposalChange,
+  StoredMessage,
+  Task,
+  UiBlock,
+} from "@/types/api";
 
 /*
  * POST /chat Mock. 백엔드(B2)가 준비되기 전 화면 개발용이다.
@@ -18,7 +41,21 @@ const failedOnce = new Set<string>();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type MockReply = Omit<ChatResponse, "conversation_id" | "message_id">;
+/** 이번 화면에서 주고받은 메시지. 새로고침하면 사라진다 (실제 서버는 DB에 남는다) */
+const stored: StoredMessage[] = [];
+
+function store(role: StoredMessage["role"], content: string, ui_blocks: UiBlock[] = []): number {
+  messageId += 1;
+  stored.push({
+    id: messageId,
+    conversation_id: conversationId ?? 7,
+    role,
+    content,
+    ui_blocks,
+    created_at: new Date().toISOString(),
+  });
+  return messageId;
+}
 
 const weekTasks = () => mockDb().tasks.filter((t) => t.week_start === mockDb().weekStart);
 
@@ -118,6 +155,20 @@ function matchWeekTask(text: string): Task | null {
 function pickReply(message: string): MockReply {
   const text = message.replace(/\s+/g, " ").trim();
 
+  const newMinutes = /예상 시간 (\d+)분으로 바꿔/.exec(text);
+  const target = newMinutes && matchWeekTask(text);
+  if (newMinutes && target) {
+    const proposal = createProposal({
+      week_start: mockDb().weekStart,
+      reason: `${target.title} 예상 시간 변경 요청`,
+      changes: [{ task_id: target.id, action: "set_minutes", new_est_minutes: Number(newMinutes[1]) }],
+    });
+    return {
+      content: "예상 시간을 바꾸는 조정안을 만들었어요. 승인하면 그때 반영할게요.",
+      ui_blocks: [{ type: "replan_card", ref: { proposal_id: proposal.id } }],
+      mascot: { state: "adjust" },
+    };
+  }
   if (/시간 (바꾸|변경)/.test(text)) {
     // 예상 시간은 조정안(set_minutes) 승인으로만 바뀐다. 바로 바꿨다고 말하지 않는다 (가이드 §4.4).
     const task = matchWeekTask(text);
@@ -229,18 +280,76 @@ function pickReply(message: string): MockReply {
       mascot: { state: "review" },
     };
   }
-  if (/목표/.test(text)) {
-    return {
-      content: "좋아요. 어떤 목표인지 한 문장으로 알려주세요. 언제까지 무엇을 만들고 싶은지 말해 주면 초안을 만들어 볼게요.",
-      ui_blocks: [],
-      mascot: { state: "goal_setting" },
-    };
-  }
   return {
     content: "알려줘서 고마워요. 이번 주 계획에 반영할 게 있으면 편하게 말해 주세요.",
     ui_blocks: [],
     mascot: null,
   };
+}
+
+/**
+ * 지난 대화 이어보기 확인용: /chat?mock=history 로 열면 저장된 대화가 있는 상태로 시작한다.
+ * 실제 서버는 DB에 저장된 최근 대화를 돌려준다.
+ */
+function seedHistory() {
+  if (conversationId !== null || typeof window === "undefined") return;
+  if (new URLSearchParams(window.location.search).get("mock") !== "history") return;
+  conversationId = 7;
+  store("user", "유사 서비스 조사 절반 했어");
+  store("assistant", "유사 서비스 조사 진행률을 50%로 기록했어요. 남은 부분은 다음에 이어서 하면 돼요.", [
+    { type: "task_card", ref: { task_id: 2 } },
+  ]);
+  store("user", "다음 할 일 알려줘");
+  store("assistant", "다음은 주제 후보 3개 정리를 해 보면 좋겠어요.", [{ type: "task_card", ref: { task_id: 1 } }]);
+}
+
+/** GET /conversations */
+export async function mockGetConversations(): Promise<Conversation[]> {
+  await sleep(150);
+  seedHistory();
+  if (conversationId === null) return [];
+  const at = stored.at(-1)?.created_at ?? new Date().toISOString();
+  return [{ id: conversationId, title: stored.find((m) => m.role === "user")?.content ?? null, created_at: at, updated_at: at }];
+}
+
+/** GET /conversations/{id}/messages */
+export async function mockGetMessages(id: number): Promise<StoredMessage[]> {
+  await sleep(150);
+  if (id !== conversationId) throw new ApiError(404, "대화를 찾을 수 없습니다.");
+  return structuredClone(stored);
+}
+
+/** GET /conversations/{id}/drafts/{draft_id} */
+export async function mockGetDraft(id: number, draftId: string): Promise<DraftState> {
+  await sleep(150);
+  if (id !== conversationId) throw new ApiError(404, "대화를 찾을 수 없습니다.");
+  return structuredClone(findDraft(draftId));
+}
+
+/** POST /chat/start — 학기가 없으면 AI가 먼저 묻는다. 이미 물었으면 새로 만들지 않는다 */
+export async function mockStartChat(req: ChatStartRequest): Promise<ChatStartResponse> {
+  await sleep(200);
+  conversationId = req.conversation_id ?? conversationId ?? 7;
+  if (mockDb().semester || stored.some((m) => m.content === FIRST_QUESTION)) {
+    return { conversation_id: conversationId, assistant_message: null };
+  }
+  const message_id = store("assistant", FIRST_QUESTION);
+  return {
+    conversation_id: conversationId,
+    assistant_message: { conversation_id: conversationId, message_id, content: FIRST_QUESTION, ui_blocks: [] },
+  };
+}
+
+function reply(req: ChatRequest): MockReply {
+  if (req.action) return runAction(req.action);
+  const semester = mockDb().semester;
+  if (!semester) return collectSemester(req.message);
+  if (/학기 정보.*(수정|변경|확인)/.test(req.message)) return reviewSemester(semester);
+  const labeled = /^(목표|완료 기준|기한)\s*[:：]/.test(req.message.trim());
+  if (!labeled && /목표.*(추가|세우|정하|만들)/.test(req.message)) return startGoal();
+  // 목표를 정리하는 중에도 작업 보고·조정 요청은 따로 처리한다
+  if (!labeled && /끝냈어|못 했어|조정|회고|할 일/.test(req.message)) return pickReply(req.message);
+  return collectGoal(req.message) ?? pickReply(req.message);
 }
 
 export async function mockPostChat(req: ChatRequest): Promise<ChatResponse> {
@@ -255,7 +364,14 @@ export async function mockPostChat(req: ChatRequest): Promise<ChatResponse> {
     throw new ApiError(0, "서버에 연결하지 못했어요. 네트워크를 확인해 주세요.");
   }
 
+  const receipt = req.action && findReceipt(req.action);
+  if (receipt) return structuredClone(receipt);
+
   conversationId = req.conversation_id ?? conversationId ?? 7;
-  messageId += 1;
-  return { conversation_id: conversationId, message_id: messageId, ...pickReply(req.message) };
+  const answer = reply(req);
+  store("user", req.message);
+  const message_id = store("assistant", answer.content, answer.ui_blocks);
+  const res: ChatResponse = { conversation_id: conversationId, message_id, ...answer };
+  if (req.action) saveReceipt(req.action, res);
+  return structuredClone(res);
 }

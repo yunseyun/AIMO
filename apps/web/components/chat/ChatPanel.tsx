@@ -7,6 +7,7 @@ import { PetLane } from "@/components/character/PetLane";
 import { MessageList } from "@/components/chat/MessageList";
 import { QuickChips } from "@/components/chat/QuickChips";
 import { useChat } from "@/hooks/useChat";
+import { useSemester } from "@/hooks/useSemester";
 import { useWeekTasks } from "@/hooks/useWeekPlan";
 import { USE_MOCK } from "@/lib/config";
 import { tabLabel, withObjectParticle, type AppView } from "@/lib/navigation";
@@ -22,7 +23,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const isPanel = view !== "chat";
 
-  const { messages, isWaiting, send, retry } = useChat();
+  const { messages, liveCount, isLoading, loadFailed, reload, isWaiting, send, retry } = useChat();
   const [draft, setDraft] = useState("");
   const isEmpty = messages.length === 0 && !isWaiting;
 
@@ -30,6 +31,9 @@ export function ChatPanel({ view }: ChatPanelProps) {
   const { data: weekTasks } = useWeekTasks();
   const nextTask = weekTasks?.find((t) => t.status === "todo" || t.status === "partial");
   const doneChip = nextTask ? `${nextTask.title} 끝냈어` : undefined;
+  // 학기가 없으면 AI가 먼저 학기를 묻는다. 그동안은 계획용 칩을 숨기고 답하는 예를 보여준다.
+  const semester = useSemester();
+  const needsSemester = (semester.error as { status?: number } | null)?.status === 404;
 
   // 다람쥐가 머리줄 위로 넘쳐 보이도록 카드는 잘라내지 않는다 (대화 목록은 자체 스크롤)
   return (
@@ -46,7 +50,7 @@ export function ChatPanel({ view }: ChatPanelProps) {
         ) : null}
         <PetLane
           className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch"
-          activityKey={`${messages.length}:${draft}`}
+          activityKey={`${liveCount}:${draft}`}
           thinking={isWaiting}
         />
         {!isPanel && !railOpen ? (
@@ -61,10 +65,22 @@ export function ChatPanel({ view }: ChatPanelProps) {
         ) : null}
       </div>
 
-      {isEmpty ? (
+      {isLoading ? (
+        <div className="grid min-h-0 flex-1 place-items-center px-6" role="status">
+          <p className="animate-pulse text-[14px] text-muted">대화를 불러오는 중이에요…</p>
+        </div>
+      ) : isEmpty ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 overflow-y-auto px-6 text-center">
           <SparkIcon width={24} height={24} />
           <p className="text-[14px] text-muted">이번 주에 한 일이나 바뀐 일정을 편하게 말해 주세요.</p>
+          {loadFailed ? (
+            <p role="alert" className="text-[12.5px] text-pink-ink">
+              지난 대화를 불러오지 못했어요 ·{" "}
+              <button type="button" onClick={reload} className="font-bold underline">
+                다시 불러오기
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : (
         <MessageList messages={messages} isWaiting={isWaiting} onRetry={retry} onAsk={send} />
@@ -97,19 +113,19 @@ export function ChatPanel({ view }: ChatPanelProps) {
                 e.preventDefault();
               }
             }}
-            placeholder="아이모에게 이야기하기…"
+            placeholder={needsSemester ? "예: 겨울방학, 2026-12-21부터 2027-02-28까지" : "아이모에게 이야기하기…"}
             className="h-[46px] min-w-0 flex-1 rounded-full border border-line-strong bg-milk px-5 text-[15px] outline-none placeholder:text-faint focus:border-violet focus:bg-card focus:ring-[3px] focus:ring-lav/60"
           />
           <button
             type="submit"
-            disabled={!draft.trim() || isWaiting}
+            disabled={!draft.trim() || isWaiting || isLoading}
             aria-label="보내기"
             className="grid size-[46px] shrink-0 place-items-center rounded-full bg-violet text-white transition-[background-color,scale] hover:bg-violet-deep active:scale-95 disabled:opacity-50"
           >
             <ArrowUp size={20} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </form>
-        <QuickChips onPick={send} disabled={isWaiting} leading={doneChip} />
+        {needsSemester ? null : <QuickChips onPick={send} disabled={isWaiting || isLoading} leading={doneChip} />}
       </div>
     </div>
   );

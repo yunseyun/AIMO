@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Goal, GoalUpdate, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
+import type { Availability, AvailabilityRequest, Goal, GoalUpdate, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -53,7 +53,7 @@ function applyTaskReward(task: Task, wasDone: boolean, causeEventId: number) {
 export async function mockGetRewards(): Promise<RewardsOut> {
   await mockSleep(200, 400);
   const r = mockDb().rewards;
-  // 서버(RewardsOut)와 같은 형식. cause_event_id는 서버에 아직 없지만 Mock은 화면 확인용으로 담아 둔다.
+  // 서버(RewardsOut)와 같은 형식. cause_event_id는 보상을 일으킨 실행 기록이다.
   return clone({
     acorns: r.balance,
     task_minutes: r.taskMinutesTotal,
@@ -299,4 +299,16 @@ export function recordAvailability(week: string, minutes: number, source: "user"
   const db = mockDb();
   db.availability[week] = { minutes, source, confirmed: true };
   db.planVersion++;
+}
+
+/** PUT /availability */
+export async function mockPutAvailability(req: AvailabilityRequest): Promise<Availability> {
+  await mockSleep(200, 400);
+  const week = req.week_start ?? thisWeekStart();
+  assertMonday(week);
+  if (!Number.isInteger(req.available_minutes) || req.available_minutes < 0) {
+    throw new ApiError(422, "가용 시간은 0 이상의 분이어야 합니다.");
+  }
+  recordAvailability(week, req.available_minutes, req.source);
+  return { week_start: week, available_minutes: req.available_minutes, source: req.source, confirmed: true };
 }

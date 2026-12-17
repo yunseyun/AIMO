@@ -33,7 +33,8 @@ export interface Mascot {
 
 /** POST /chat 응답의 UI 블록. ref의 ID로 서버 데이터를 다시 조회해 그린다. */
 export type UiBlock =
-  | { type: "goal_card"; ref: { goal_id: number } }
+  | { type: "semester_card"; ref: SemesterCardRef }
+  | { type: "goal_card"; ref: GoalCardRef }
   | { type: "roadmap"; ref: { goal_id: number } }
   | { type: "task_card"; ref: { task_id: number } }
   | { type: "replan_card"; ref: { proposal_id: number } }
@@ -43,9 +44,105 @@ export type UiBlock =
 
 export type UiBlockType = UiBlock["type"];
 
+/* ───────── 채팅 온보딩 초안 (docs/chat-integration-handoff.md) ───────── */
+
+export type DraftStatus = "pending" | "saved" | "superseded" | "rejected";
+
+/**
+ * 학기 확인 카드. pending은 표시할 값을 ref에 담고, 확정·취소 결과 카드는 draft_id와 결과만 담는다.
+ * mode: create 새 학기 · reuse 등록된 학기 그대로 확인 · update 등록된 학기 수정
+ */
+export type SemesterCardRef =
+  | {
+      draft_id: string;
+      status: "pending";
+      mode: "create" | "reuse" | "update";
+      semester_id: number | null;
+      name: string;
+      start_date: string;
+      end_date: string;
+    }
+  | { draft_id: string; status: "saved"; semester_id: number }
+  | { draft_id: string; status: "rejected" };
+
+/** 목표 카드. goal_id만 있는 것은 저장된 목표 하나를 가리키는 기존 형식 */
+export type GoalCardRef =
+  | { goal_id: number; draft_id?: undefined }
+  | GoalDraftCard
+  | { draft_id: string; status: "saved"; goal_ids: number[] }
+  | { draft_id: string; status: "rejected" };
+
+/** 목표 초안 안의 목표 하나 (apps/api GoalCreate). 확정하면 이대로 저장된다 */
+export interface GoalDraftItem {
+  title: string;
+  description: string | null;
+  completion_criteria: string | null;
+  /** null = 마감 미정 */
+  deadline: string | null;
+  milestones: { title: string; month_index: number; completion_criteria: string | null }[];
+  /** milestone_index: 이 목표의 milestones 배열 순서 (0부터) */
+  tasks: {
+    title: string;
+    est_minutes: number;
+    done_criteria: string | null;
+    milestone_index: number | null;
+    week_start: string | null;
+  }[];
+}
+
+/** 주차별 시간 검증 결과 (서버 계산). remaining_minutes는 기존 작업과 새 작업을 합친 값 */
+export interface GoalDraftWeek extends LoadFigures {
+  week_start: string;
+  availability_confirmed: boolean | null;
+  new_minutes: number;
+}
+
+/** 저장 전 목표 확인 카드 (apps/api agents/goal_card.py) */
+export interface GoalDraftCard {
+  draft_id: string;
+  status: "pending";
+  semester_id: number;
+  goals: GoalDraftItem[];
+  /** false면 서버가 확정을 거절한다. 이유는 confirmation_requirements */
+  confirmable: boolean;
+  confirmation_requirements: string[];
+  weekly_load: GoalDraftWeek[];
+  /** goals와 같은 순서. 사용자가 말한 우선순위 */
+  priorities: (string | null)[];
+  notes: string[];
+  change_suggestions: { kind: string; description: string }[];
+}
+
+/** 학기 카드에서 고친 값. 바꾼 필드만 보낸다 (null은 422) */
+export interface SemesterChanges {
+  name?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
+/** 카드 버튼이 보내는 명시적 동작. 저장은 서버에 있는 초안 원본으로 하므로 draft_id만 보낸다. */
+export type ChatAction =
+  | { type: "confirm_semester_draft"; draft_id: string }
+  | { type: "revise_semester_draft"; draft_id: string; changes: SemesterChanges }
+  | { type: "confirm_goal_draft"; draft_id: string }
+  | { type: "revise_goal_draft"; draft_id: string }
+  | { type: "reject_onboarding_draft"; draft_id: string };
+
+/** GET /conversations/{id}/drafts/{draft_id} — 초안의 최신 상태 */
+export interface DraftState {
+  draft_id: string;
+  kind: "semester" | "goal";
+  status: DraftStatus;
+  result: { semester_id?: number; goal_ids?: number[] } | null;
+}
+
+/* ───────── 채팅 ───────── */
+
 export interface ChatRequest {
   conversation_id: number | null;
+  /** 비어 있으면 422. action을 보낼 때도 대화 기록용 문구를 함께 보낸다 */
   message: string;
+  action?: ChatAction;
 }
 
 export interface ChatResponse {
@@ -54,6 +151,36 @@ export interface ChatResponse {
   content: string;
   ui_blocks: UiBlock[];
   mascot?: Mascot | null;
+}
+
+/** POST /chat/start — 채팅에 들어올 때 한 번. 재시도는 같은 request_id로 보낸다 */
+export interface ChatStartRequest {
+  conversation_id: number | null;
+  request_id: string;
+}
+
+export interface ChatStartResponse {
+  conversation_id: number;
+  /** 새로 보여줄 AI 질문이 없으면 null */
+  assistant_message: ChatResponse | null;
+}
+
+/** GET /conversations 항목 (최근 대화가 먼저) */
+export interface Conversation {
+  id: number;
+  title: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** GET /conversations/{id}/messages 항목 (오래된 순) */
+export interface StoredMessage {
+  id: number;
+  conversation_id: number;
+  role: "user" | "assistant";
+  content: string;
+  ui_blocks: UiBlock[];
+  created_at: string;
 }
 
 /* ───────── 학기 ───────── */
@@ -191,6 +318,21 @@ export interface Load extends LoadFigures {
   availability_confirmed: boolean | null;
 }
 
+/** PUT /availability 요청. 그 주에 쓸 수 있는 전체 시간을 직접 입력한 값으로 저장한다 */
+export interface AvailabilityRequest {
+  /** 월요일. 생략하면 이번 주 */
+  week_start?: string;
+  available_minutes: number;
+  source: "user" | "chat";
+}
+
+export interface Availability {
+  week_start: string;
+  available_minutes: number | null;
+  source: AvailabilitySource | null;
+  confirmed: boolean | null;
+}
+
 /* ───────── 재계획 조정안 ───────── */
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "reverted";
@@ -251,7 +393,7 @@ export interface RewardTransaction {
   id: number;
   reward_type: RewardType;
   target_id: number;
-  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null. 서버 응답에는 아직 없다(B1 요청 중) → null */
+  /** 지급·회수를 일으킨 실행 기록 이벤트. 작업 외 보상은 null. 이 필드가 없는 서버 버전도 null로 본다 */
   cause_event_id: number | null;
   minutes_delta: number;
   acorn_delta: number;

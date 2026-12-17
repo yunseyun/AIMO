@@ -1,6 +1,6 @@
 "use client";
 
-import type { HTMLAttributes, ReactNode } from "react";
+import { useState, type FormEvent, type HTMLAttributes, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { RewardCard } from "@/components/chat/cards/RewardCard";
 import { btn } from "@/components/common/button-styles";
@@ -24,12 +24,13 @@ interface TaskCardProps {
  * 작업 카드 (`task_card`, 가이드 §4.3). 데이터는 GET /tasks/{id}로 다시 읽는다.
  * - [완료했어요]·[미루기]: POST /tasks/{id}/progress. 처리 후 [실행 취소] 제공.
  * - [시간 변경]: 예상 시간은 PATCH /tasks/{id}로 바꿀 수 없고 조정안(set_minutes) 승인으로만 바뀌므로
- *   채팅으로 요청한다.
+ *   바꿀 시간을 받아 채팅으로 요청한다 (예: "○○ 예상 시간 90분으로 바꿔 줘" → replan_card).
  * - [더 작게 나누기]: API에 없는 기능(open-decisions #7)이라 "합의 전"으로 막아 둔다.
  */
 export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps) {
   const { task, goal } = useTask(taskId);
   const check = useTaskCheck();
+  const [changingTime, setChangingTime] = useState(false);
 
   if (task.isPending) {
     return (
@@ -96,7 +97,8 @@ export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps)
             </button>
             <button
               type="button"
-              onClick={() => onAsk(`${t.title} 예상 시간 바꾸고 싶어`)}
+              onClick={() => setChangingTime((v) => !v)}
+              aria-expanded={changingTime}
               disabled={busy || chatBusy}
               className={btn.outline}
             >
@@ -117,12 +119,62 @@ export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps)
           </div>
         ) : null}
 
+        {open && changingTime ? (
+          <TimeForm
+            current={t.est_minutes}
+            disabled={busy || chatBusy}
+            onSubmit={(minutes) => {
+              setChangingTime(false);
+              onAsk(`${t.title} 예상 시간 ${minutes}분으로 바꿔 줘`);
+            }}
+          />
+        ) : null}
+
         <CardNotice task={t} notice={notice} busy={busy} onUndo={() => check.undo(t)} />
       </CardFrame>
       {showReward && t.status === "done" ? (
         <RewardCard task={t} eventId={notice?.kind === "done" ? notice.eventId : undefined} />
       ) : null}
     </>
+  );
+}
+
+/** 새 예상 시간(분) 입력. 바로 바꾸지 않고 조정안을 요청한다 */
+function TimeForm({
+  current,
+  disabled,
+  onSubmit,
+}: {
+  current: number;
+  disabled: boolean;
+  onSubmit: (minutes: number) => void;
+}) {
+  const [value, setValue] = useState(String(current));
+  const minutes = Number(value);
+  const valid = Number.isInteger(minutes) && minutes > 0 && minutes <= 10080 && minutes !== current;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (valid && !disabled) onSubmit(minutes);
+  };
+  return (
+    <form onSubmit={submit} noValidate className="mt-2.5 flex flex-wrap items-center gap-2 text-[13.5px]">
+      <label className="inline-flex items-center gap-2">
+        새 예상 시간
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={10080}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="tabular w-20 rounded-[12px] border border-line-strong bg-white px-3 py-1.5 text-[14px] text-ink focus:border-violet focus:outline-none focus:ring-3 focus:ring-violet/15"
+        />
+        분
+      </label>
+      <button type="submit" disabled={!valid || disabled} className={btn.outline}>
+        조정안 받기
+      </button>
+    </form>
   );
 }
 

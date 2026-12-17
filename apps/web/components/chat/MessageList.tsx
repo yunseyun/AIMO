@@ -26,6 +26,7 @@ export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageList
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const opened = useRef(false);
 
   const scrollToBottom = (behavior: ScrollBehavior) => {
     const el = scrollRef.current;
@@ -45,7 +46,9 @@ export function MessageList({ messages, isWaiting, onRetry, onAsk }: MessageList
   // 새 메시지·입력 중 표시
   useEffect(() => {
     if (justSent) stickToBottom.current = true;
-    if (stickToBottom.current) scrollToBottom("smooth");
+    // 지난 대화를 열 때는 바로 맨 아래를 보여준다 (처음부터 훑어 내려가지 않게)
+    if (stickToBottom.current) scrollToBottom(opened.current ? "smooth" : "auto");
+    opened.current = true;
   }, [messages.length, isWaiting, justSent]);
 
   // 화면 크기(모바일 회전·패널 전환)나 내용 높이(카드 로딩)가 바뀔 때

@@ -6,6 +6,11 @@
 export const queryKeys = {
   semester: ["semester", "current"] as const,
   goals: ["goals"] as const,
+  /** 채팅 온보딩 초안 상태 (학기·목표 카드) */
+  drafts: {
+    all: ["drafts"] as const,
+    detail: (conversationId: number, draftId: string) => ["drafts", conversationId, draftId] as const,
+  },
   tasks: {
     all: ["tasks"] as const,
     week: (week: string = "current") => ["tasks", "week", week] as const,

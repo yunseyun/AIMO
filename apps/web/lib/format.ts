@@ -16,3 +16,8 @@ export function formatMonthDay(date: string): string {
   const [, m, d] = date.split("-").map(Number);
   return `${m}월 ${d}일`;
 }
+
+/** "2026-12-21" → "2026.12.21" (연도까지 확인해야 하는 곳) */
+export function formatFullDate(date: string): string {
+  return date.replaceAll("-", ".");
+}

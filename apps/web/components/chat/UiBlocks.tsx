@@ -1,4 +1,9 @@
+import { useState } from "react";
+import { btn } from "@/components/common/button-styles";
+import { GoalDraftCard } from "@/components/chat/cards/GoalDraftCard";
+import { GoalLinkCard } from "@/components/chat/cards/GoalLinkCard";
 import { ReplanCard } from "@/components/chat/cards/ReplanCard";
+import { SemesterCard } from "@/components/chat/cards/SemesterCard";
 import { TaskCard } from "@/components/chat/cards/TaskCard";
 import type { UiBlock } from "@/types/api";
 
@@ -19,11 +24,19 @@ interface UiBlocksProps {
   showReward: (taskId: number) => boolean;
 }
 
+/** 한 답변에 먼저 보여줄 작업 카드 수. 계획을 저장하면 모든 작업 카드가 한꺼번에 온다 */
+const TASK_CARDS_SHOWN = 2;
+
 export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps) {
+  const [showAll, setShowAll] = useState(false);
   if (blocks.length === 0) return null;
+
+  const tasks = blocks.filter((b) => b.type === "task_card");
+  const hidden = showAll ? [] : tasks.slice(TASK_CARDS_SHOWN);
   return (
     <>
       {blocks.map((block, i) => {
+        if (block.type === "task_card" && hidden.includes(block)) return null;
         const key = `${block.type}-${i}`;
         switch (block.type) {
           case "task_card":
@@ -38,10 +51,23 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
             );
           case "replan_card":
             return <ReplanCard key={key} proposalId={block.ref.proposal_id} onAsk={onAsk} chatBusy={chatBusy} />;
+          case "semester_card":
+            // 확정·취소 결과 카드는 따로 그리지 않는다. 위의 확인 카드가 최신 상태로 바뀌고, 결과는 답변 문구에 있다.
+            return block.ref.status === "pending" ? <SemesterCard key={key} data={block.ref} /> : null;
+          case "goal_card":
+            if (block.ref.draft_id === undefined) return <GoalLinkCard key={key} goalId={block.ref.goal_id} />;
+            return block.ref.status === "pending" ? <GoalDraftCard key={key} data={block.ref} /> : null;
+          case "roadmap":
+            return <GoalLinkCard key={key} goalId={block.ref.goal_id} />;
           default:
             return <PendingCard key={key} block={block} />;
         }
       })}
+      {hidden.length > 0 ? (
+        <button type="button" onClick={() => setShowAll(true)} className={`${btn.ghost} self-start`}>
+          작업 {hidden.length}개 더 보기
+        </button>
+      ) : null}
     </>
   );
 }
