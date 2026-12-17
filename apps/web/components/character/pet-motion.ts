@@ -5,9 +5,14 @@
  * - AI가 답을 쓰는 동안은 그 자리에서 think 포즈.
  * - 마지막 활동 뒤 IDLE_MS 동안 조용하면 방석으로 돌아가 다시 잔다.
  * - 길이 좁으면(패널 모드) 방석 위에서 깨어 있는 포즈만 바꾼다.
+ * - 반응(react): 하던 이동을 멈추고 포즈 + 말풍선을 잠깐 보여준다.
+ * - 끌기(drag): 손을 따라오다가 놓으면 가까운 길이나 방석에 내려앉는다. 채팅을 가리는 자리에는 두지 않는다 (service-policy).
+ * 급한 일(끌기·반응·AI 입력 중)이 끼어들면 진행 중인 이동은 반드시 끝난 것으로 처리해 루프가 멈추지 않게 한다.
  * React 상태를 쓰지 않고 DOM을 직접 움직인다 (자주 바뀌는 위치·포즈로 다시 그리지 않도록).
  * 좌표는 발끝 기준: x = 몸 가운데, y = 바닥에서 띄운 높이(px).
  */
+
+import { reactionFor, type Reaction } from "@/components/character/pet-reactions";
 
 const SCALE = 0.44;
 const POSE_SIZE = {
@@ -23,6 +28,17 @@ const POSE_SIZE = {
   study: [158, 108],
   plan: [179, 121],
   check: [167, 113],
+  love: [149, 107],
+  fight: [135, 135],
+  partner: [151, 115],
+  heok: [144, 121],
+  didit: [157, 114],
+  together: [150, 104],
+  replan: [137, 110],
+  flag: [172, 115],
+  trophy: [168, 118],
+  step: [151, 120],
+  takerest: [152, 92],
 } as const;
 export type PetPose = keyof typeof POSE_SIZE;
 
@@ -36,6 +52,10 @@ const HALF = 36;
 const WALK_PX_PER_S = 55;
 const RUN_PX_PER_S = 170;
 const IDLE_MS = 15_000;
+/** 반응 포즈·말풍선을 보여주는 시간 */
+const REACT_MS = 2600;
+/** 끄는 동안 벗어날 수 있는 높이 (길 바닥 기준) */
+const LIFT = { min: -60, max: 110 };
 
 interface Pos {
   x: number;
@@ -48,8 +68,10 @@ export interface PetElements {
   flip: HTMLElement;
   hop: HTMLElement;
   img: HTMLImageElement;
+  bubble: HTMLElement;
 }
 
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(Math.random() * xs.length)];
 const translate = (p: Pos) => `translate(${p.x}px, ${-p.y}px)`;
@@ -67,6 +89,15 @@ export class PetMotion {
   private kickers: (() => void)[] = [];
   /** 걷는 중이면 그 자리에서 멈추게 하는 함수 */
   private stopWalk: (() => void) | null = null;
+  /** 이동 중이면(깡충 포함) 그 자리에서 멈추게 하는 함수. 끌기 시작할 때 쓴다 */
+  private abortMove: (() => void) | null = null;
+  private reaction: Reaction | null = null;
+  /** 반응 포즈를 유지할 때까지의 시각 */
+  private holdUntil = 0;
+  private dragging = false;
+  /** 놓은 뒤 내려앉을 자리 */
+  private dropTo: Pos | null = null;
+  private bubbleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly reduced: boolean;
 
   constructor(private readonly el: PetElements) {
@@ -78,6 +109,7 @@ export class PetMotion {
 
   dispose() {
     this.alive = false;
+    clearTimeout(this.bubbleTimer);
     this.kick();
     this.el.mover.getAnimations().forEach((a) => a.cancel());
   }
@@ -97,10 +129,84 @@ export class PetMotion {
     this.kick();
   }
 
+  /** 포즈와 말풍선으로 반응한다. 끄는 중이면 무시한다 */
+  react(reaction: Reaction) {
+    if (this.dragging) return;
+    this.reaction = reaction;
+    this.lastActivity = Date.now();
+    this.stopWalk?.();
+    this.kick();
+  }
+
+  /** 끌기 시작: 하던 동작을 멈추고 들린다 */
+  dragStart() {
+    this.abortMove?.();
+    this.reaction = null;
+    this.holdUntil = 0;
+    this.hideBubble();
+    this.setPose("jump");
+    this.dragging = true;
+    this.asleep = false;
+    this.el.img.classList.remove("animate-pet-walk", "animate-pet-run");
+    this.el.img.style.filter = "drop-shadow(0 10px 8px rgba(43,42,74,.18))";
+    this.kick();
+  }
+
+  /** 발끝을 화면 좌표로 옮긴다. 길 폭 안에서만 움직인다 */
+  dragTo(clientX: number, clientY: number) {
+    if (!this.dragging) return;
+    const lane = this.el.lane.getBoundingClientRect();
+    this.pos = {
+      x: clamp(clientX - lane.left, HOME.x, Math.max(HOME.x, lane.width - HALF)),
+      y: clamp(lane.bottom - clientY, LIFT.min, LIFT.max),
+    };
+    this.el.mover.style.transform = translate(this.pos);
+  }
+
+  /** 놓기: 방석 근처거나 길이 좁으면 방석으로, 아니면 그 아래 길로 */
+  dragEnd() {
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.el.img.style.filter = "";
+    const range = this.groundRange();
+    const onHome = !range || this.pos.x < GROUND_START + 8;
+    this.dropTo = onHome ? { ...HOME } : { x: clamp(this.pos.x, range[0], range[1]), y: GROUND_Y };
+    this.reaction = reactionFor(onHome ? "home" : "dropped");
+    this.lastActivity = Date.now();
+    this.kick();
+  }
+
   // ---------- 루프 ----------
 
   private async run() {
     while (this.alive) {
+      if (this.dragging) {
+        await this.wait(60_000);
+        continue;
+      }
+      if (this.dropTo) {
+        const to = this.dropTo;
+        this.dropTo = null;
+        await this.moveTo([to], 60 + Math.abs(this.pos.y - to.y) * 2, "ease-in");
+        continue;
+      }
+      if (this.reaction) {
+        const { pose, text } = this.reaction;
+        this.reaction = null;
+        this.asleep = false;
+        this.face(1);
+        this.setPose(pose);
+        this.say(text);
+        this.holdUntil = Date.now() + REACT_MS;
+        void this.hopInPlace();
+        continue;
+      }
+      const hold = this.holdUntil - Date.now();
+      if (hold > 0) {
+        // 글자를 치는 등 다른 활동이 생겨도 반응은 끝까지 보여준다
+        await this.wait(hold);
+        continue;
+      }
       const wantAwake = this.thinking || Date.now() - this.lastActivity < IDLE_MS;
       if (this.asleep) {
         if (wantAwake) await this.wakeUp();
@@ -117,8 +223,14 @@ export class PetMotion {
         continue;
       }
       await this.idleAction();
-      await this.wait(rand(2200, 5000));
+      // 움직이는 동안 들어온 일은 기다리지 않고 바로 처리한다
+      if (!this.urgent()) await this.wait(rand(2200, 5000));
     }
+  }
+
+  /** 쉬는 행동보다 먼저 처리할 일이 있는지 */
+  private urgent() {
+    return this.dragging || this.dropTo !== null || this.reaction !== null || this.thinking;
   }
 
   private async wakeUp() {
@@ -135,7 +247,9 @@ export class PetMotion {
       // 멀리 있으면 뛰어서 돌아간다
       const homeX = GROUND_START + HALF;
       await this.walkTo(homeX, this.pos.x - homeX > 150 ? "run" : "walk");
+      if (this.urgent()) return;
       await this.hopTo(HOME);
+      if (this.urgent()) return;
     }
     this.face(1);
     this.setPose("sleep");
@@ -152,9 +266,11 @@ export class PetMotion {
     const r = Math.random();
     if (r < 0.55) {
       await this.walkTo(this.target(range), "walk");
+      if (this.urgent()) return;
       this.setPose(pick(["sit", "wave", "hmm"] as const));
     } else if (r < 0.67) {
       await this.walkTo(this.target(range), "run");
+      if (this.urgent()) return;
       this.setPose("excited");
     } else if (r < 0.77) {
       await this.jumpInPlace();
@@ -199,21 +315,24 @@ export class PetMotion {
 
   private async jumpInPlace() {
     this.setPose("jump");
-    if (!this.reduced) {
-      await this.el.hop
-        .animate(
-          [
-            { transform: "translateY(0)" },
-            { transform: "translateY(-16px)", offset: 0.35 },
-            { transform: "translateY(0)", offset: 0.7 },
-            { transform: "translateY(-4px)", offset: 0.85 },
-            { transform: "translateY(0)" },
-          ],
-          { duration: 550, easing: "ease-out" },
-        )
-        .finished.catch(() => {});
-    }
-    this.setPose("excited");
+    await this.hopInPlace();
+    if (!this.urgent()) this.setPose("excited");
+  }
+
+  private async hopInPlace() {
+    if (this.reduced) return;
+    await this.el.hop
+      .animate(
+        [
+          { transform: "translateY(0)" },
+          { transform: "translateY(-16px)", offset: 0.35 },
+          { transform: "translateY(0)", offset: 0.7 },
+          { transform: "translateY(-4px)", offset: 0.85 },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 550, easing: "ease-out" },
+      )
+      .finished.catch(() => {});
   }
 
   /**
@@ -221,21 +340,23 @@ export class PetMotion {
    * interruptible이면 stopWalk()로 그 자리에서 멈출 수 있다 (깡충은 공중에서 멈추지 않게 false).
    */
   private async moveTo(points: Pos[], ms: number, easing: string, interruptible = false) {
+    if (this.dragging) return;
     let end = points[points.length - 1];
     const { mover } = this.el;
     if (!this.reduced && ms > 0) {
       const frames = [this.pos, ...points].map((p) => ({ transform: translate(p) }));
       const anim = mover.animate(frames, { duration: ms, easing, fill: "forwards" });
-      if (interruptible) {
-        this.stopWalk = () => {
-          const m = new DOMMatrixReadOnly(getComputedStyle(mover).transform);
-          end = { x: m.m41, y: -m.m42 };
-          anim.cancel();
-        };
-      }
+      this.abortMove = () => {
+        const m = new DOMMatrixReadOnly(getComputedStyle(mover).transform);
+        end = { x: m.m41, y: -m.m42 };
+        anim.cancel();
+      };
+      if (interruptible) this.stopWalk = this.abortMove;
       await anim.finished.catch(() => {});
       this.stopWalk = null;
-      if (!this.alive) return;
+      this.abortMove = null;
+      // 끌기가 시작됐으면 자리는 손이 정한다
+      if (!this.alive || this.dragging) return;
       mover.style.transform = translate(end);
       anim.cancel();
     } else {
@@ -246,7 +367,27 @@ export class PetMotion {
 
   // ---------- 보조 ----------
 
+  /** 말풍선. 오른쪽에 자리가 없으면 왼쪽에 띄운다 */
+  private say(text: string) {
+    const { bubble, lane } = this.el;
+    bubble.textContent = text;
+    const gap = HALF + 4;
+    const fitsRight = this.pos.x + gap + bubble.offsetWidth <= lane.clientWidth;
+    bubble.style.left = fitsRight ? `${gap}px` : "";
+    bubble.style.right = fitsRight ? "" : `${gap}px`;
+    bubble.style.opacity = "1";
+    clearTimeout(this.bubbleTimer);
+    this.bubbleTimer = setTimeout(() => this.hideBubble(), REACT_MS);
+  }
+
+  private hideBubble() {
+    clearTimeout(this.bubbleTimer);
+    this.el.bubble.style.opacity = "0";
+  }
+
   private setPose(pose: PetPose) {
+    // 끄는 동안에는 들린 포즈를 유지한다
+    if (this.dragging) return;
     const w = poseWidth(pose);
     const { flip, img } = this.el;
     flip.style.width = `${w}px`;

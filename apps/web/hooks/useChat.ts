@@ -1,6 +1,7 @@
 "use client";
 
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { petReactToChat } from "@/components/character/pet-reactions";
 import { ApiError } from "@/lib/api/client";
 import { getConversations, getMessages, postChat, startChat } from "@/lib/api/chat";
 import { queryKeys } from "@/lib/query-keys";
@@ -153,6 +154,7 @@ export function useChat() {
         };
       });
       refreshServerData();
+      petReactToChat(res.ui_blocks, res.mascot?.state);
     },
     onError: (err, { localId, action }) => {
       if (!action) {

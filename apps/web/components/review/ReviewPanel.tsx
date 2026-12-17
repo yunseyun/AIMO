@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { petReact } from "@/components/character/pet-reactions";
 import { btn } from "@/components/common/button-styles";
 import { EmptyState } from "@/components/common/EmptyState";
 import { useAskInChat } from "@/hooks/useAskInChat";
@@ -100,6 +101,7 @@ function CreateReview({ week, offset }: { week: string; offset: number }) {
     mutationFn: () => createWeeklyReview(week),
     onSuccess: (review) => {
       queryClient.setQueryData(queryKeys.reviews.week(offset), { week, review });
+      petReact("review");
       void queryClient.invalidateQueries({ queryKey: queryKeys.rewards });
     },
   });
