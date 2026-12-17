@@ -12,7 +12,8 @@ from app.errors import NotFoundError
 from app.agents.adjuster import AdjusterContext, AdjusterTask, AdjusterRecommendation, validate_selection
 from app.schemas.conversation import UiBlock
 from app.schemas.proposal import ChangeIn, ProposalCreate
-from app.services import planning_service, proposal_service
+from app.services import planning_service, proposal_service, memory_service
+from app.agents.learner import usable_preferences, keep_preferred
 
 
 async def _refresh_week(db, user_id, conv, intent, today):
@@ -47,7 +48,8 @@ async def _adjuster_context(db, user_id, week, available):
         t.est_minutes, t.status, t.progress_percent, t.done_criteria,
         milestones[t.milestone_id].month_index if t.milestone_id in milestones else None)
         for t in load_tasks if t.goal_id in goals)
-    return AdjusterContext(week, available, remaining, tasks)
+    return AdjusterContext(week, available, remaining, tasks,
+        tuple(usable_preferences(await memory_service.list_usable_memories_locked(db, user_id))))
 
 
 async def get_adjuster_context(db, user_id, conversation_id, intent, today):
@@ -87,7 +89,8 @@ async def _auto(db, user_id, week, prefix, *, use_adjuster=False, recommendation
     else:
         current = await _adjuster_context(db, user_id, week, row.minutes)
         candidates = [ReplanCandidate(t.task_id, t.est_minutes, t.status, t.progress_percent,
-                                     date.fromisoformat(t.deadline) if t.deadline else None)
+                                     date.fromisoformat(t.deadline) if t.deadline else None,
+                                     keep_preferred(current.preferences, t.title, t.goal_title))
                       for t in current.tasks] if current else []
         if alternative_to is not None:
             options = alternative_postponements(candidates, alternative_to, available=row.minutes, remaining=figures.remaining_minutes)

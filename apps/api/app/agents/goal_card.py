@@ -10,7 +10,7 @@ from app.services.goal_onboarding_service import assess
 
 def planning_input(snapshot: GoalPlanningSnapshot) -> PlannerTurnInput:
     return PlannerTurnInput(semester_start=snapshot.semester_start, semester_end=snapshot.semester_end,
-        buffer_percent=snapshot.buffer_percent,
+        buffer_percent=snapshot.buffer_percent, preferences=snapshot.preferences,
         weekly_context=[WeeklyPlanningContext(**week.model_dump()) for week in snapshot.weeks])
 
 
@@ -18,7 +18,8 @@ def build_card(pending: PendingPlannerPlan, snapshot: GoalPlanningSnapshot) -> t
     request = pending.request
     if (request.semester_start != snapshot.semester_start or request.semester_end != snapshot.semester_end
         or request.reference_date != snapshot.reference_date or request.buffer_percent != snapshot.buffer_percent
-        or request.weekly_context != planning_input(snapshot).weekly_context):
+        or request.weekly_context != planning_input(snapshot).weekly_context
+        or request.preferences != snapshot.preferences):
         raise ValueError("계획의 학기 또는 주차별 맥락이 일치하지 않습니다.")
     by_id = {p.candidate_id: p for p in pending.result.final.draft.plans}
     goals = []

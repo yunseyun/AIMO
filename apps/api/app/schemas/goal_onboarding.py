@@ -21,6 +21,7 @@ class GoalPlanningSnapshot(BaseModel):
     plan_version: int
     buffer_percent: int = Field(ge=0, le=100)
     weeks: list[PlanningWeek] = Field(min_length=1, max_length=2)
+    preferences: list[str] = Field(default_factory=list)
 
 
 class GoalOnboardingDraft(BaseModel):

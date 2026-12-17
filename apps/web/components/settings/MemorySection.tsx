@@ -19,7 +19,7 @@ const GROUPS: { kind: Memory["kind"]; title: string; empty: string }[] = [
 export function MemorySection() {
   const memories = useQuery({ queryKey: queryKeys.memories, queryFn: getMemories });
   return (
-    <Section title="AI가 알게 된 나" hint="계획을 추천할 때 참고해요. 꺼 두면 추천에 쓰지 않아요.">
+    <Section title="AI가 알게 된 나" hint="작업 시간 단위·집중 시간대·유지 선호를 추천에 참고해요. 다른 형식의 기억은 목록에만 남을 수 있어요. 꺼 두면 추천에 쓰지 않아요.">
       {memories.isPending ? (
         <Loading label="기억을 불러오는 중" />
       ) : memories.isError ? (
@@ -62,11 +62,16 @@ function MemoryRow({ memory: m }: { memory: Memory }) {
     },
     onSuccess: () => setMode("view"),
     // 목록을 다시 읽을 때까지 버튼을 잠가, 옛 상태에서 두 번 누르지 않게 한다
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.memories }),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.memories }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.drafts.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.proposals.all }),
+    ]),
   });
   const inferred = m.kind === "inferred";
   const unconfirmed = inferred && !m.last_confirmed_at;
   const detail = [
+    `기억 #${m.id}`,
     m.scope,
     inferred && m.sample_size ? `기록 ${m.sample_size}개 기준` : null,
     inferred ? (unconfirmed ? "아직 가설" : "확인함") : null,
@@ -89,7 +94,7 @@ function MemoryRow({ memory: m }: { memory: Memory }) {
             {detail.length > 0 ? <p className="mt-0.5 text-[12.5px] text-muted">{detail.join(" · ")}</p> : null}
             {mode === "delete" ? (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="text-[13px]">지우면 되돌릴 수 없어요.</span>
+                <span className="text-[13px]">기억과 근거 참조를 지워요. 원본 대화는 남아요.</span>
                 <button type="button" onClick={() => run.mutate({ type: "delete" })} disabled={run.isPending} className={btn.outline}>
                   {run.isPending ? "지우는 중…" : "지우기"}
                 </button>

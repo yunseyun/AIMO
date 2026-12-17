@@ -130,6 +130,7 @@ class ReplanCandidate:
     status: str
     progress_percent: int
     deadline: date | None = None
+    prefer_keep: bool = False
 
 
 def choose_postponements(candidates: Iterable[ReplanCandidate], *, available: int, remaining: int) -> list[int]:
@@ -142,7 +143,7 @@ def choose_postponements(candidates: Iterable[ReplanCandidate], *, available: in
     if remaining <= available:
         return []
     eligible = sorted((c for c in candidates if c.status == 'todo' and c.progress_percent == 0 and c.est_minutes > 0),
-                      key=lambda c: (-(c.deadline or date.max).toordinal(), -c.est_minutes, c.task_id))
+                      key=lambda c: (-(c.deadline or date.max).toordinal(), c.prefer_keep, -c.est_minutes, c.task_id))
     excess = remaining - available
     chosen = []
     freed = 0
