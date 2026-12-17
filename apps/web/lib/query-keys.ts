@@ -5,6 +5,8 @@
  */
 export const queryKeys = {
   semester: ["semester", "current"] as const,
+  /** 지난 학기까지 모두 */
+  semesters: ["semesters"] as const,
   goals: ["goals"] as const,
   /** 채팅 온보딩 초안 상태 (학기·목표 카드) */
   drafts: {
@@ -25,6 +27,7 @@ export const queryKeys = {
     all: ["reviews"] as const,
     /** 0 = 이번 주, -1 = 지난주 */
     week: (offset: number) => ["reviews", offset] as const,
+    semester: (id: number) => ["reviews", "semester", id] as const,
   },
   memories: ["memories"] as const,
   availabilityPattern: ["availability-pattern"] as const,

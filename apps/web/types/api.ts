@@ -408,18 +408,35 @@ export interface ProposalHistoryItem {
 
 /* ───────── 주간 회고 ───────── */
 
+/** 작업별 가장 최근 기록의 상태로 센 수치 (apps/api ReviewMetrics) */
+export interface ReviewMetrics {
+  completed_task_count: number;
+  partial_task_count: number;
+  postponed_task_count: number;
+  skipped_task_count: number;
+  /** 완료한 작업의 예상 분 합계 */
+  completed_est_minutes: number;
+}
+
+/** GET /reviews/semester. 저장하지 않고 조회할 때마다 계산한다 */
+export interface SemesterReview {
+  semester: Semester;
+  /** 집계 마지막 날 = min(오늘, 학기 종료일). 학기 시작 전이면 null */
+  counted_until: string | null;
+  metrics: ReviewMetrics;
+  /** 보관하지 않은 항목 수와 그중 달성 확인한 수 */
+  goals: { total: number; completed: number };
+  milestones: { total: number; completed: number };
+  /** 학기 첫 주부터 counted_until이 속한 주까지. 기록 없는 주도 0으로 들어 있다 */
+  weekly: { week_start: string; metrics: ReviewMetrics }[];
+  references: { task_id: number; event_id: number }[];
+}
+
 /** GET·POST /reviews/weekly. 수치는 회고를 만든 시점으로 고정된다 */
 export interface WeeklyReview {
   id: number;
   period: { week_start: string; week_end: string };
-  metrics: {
-    completed_task_count: number;
-    partial_task_count: number;
-    postponed_task_count: number;
-    skipped_task_count: number;
-    /** 완료한 작업의 예상 분 합계 */
-    completed_est_minutes: number;
-  };
+  metrics: ReviewMetrics;
   /** AI가 기록을 근거로 쓴 문장. 아직 쓰지 않았으면 null */
   narrative: string | null;
   /** 집계한 작업과 그 기준이 된 실행 기록 */
