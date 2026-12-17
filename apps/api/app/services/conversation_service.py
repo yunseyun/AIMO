@@ -692,6 +692,52 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
         return msg
 
 
+async def replan_decision_turn(db: AsyncSession, user_id: str, conversation_id: int, *,
+                               user_content: str, decision: str) -> Message | None:
+    from app.services import proposal_service
+    from app.agents.chat_state import ChatAgentState
+
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        conv = await _owned(db, user_id, conversation_id)
+        recent = await conversation_repository.list_messages(db, conv.id, limit=1)
+        if not recent or recent[-1].role != 'assistant':
+            return None
+        blocks = recent[-1].ui_blocks
+        # 일반 동의 표현은 카드 외 별도 질문이나 복합 응답이 없는 경우만 처리한다.
+        if not user_content.strip().startswith('조정안') and (len(blocks) != 1 or '\n\n' in recent[-1].content):
+            return None
+        cards = [b for b in blocks if b.get('type') == 'replan_card']
+        if len(cards) != 1 or any(b.get('type') not in ('task_card', 'replan_card') for b in blocks):
+            return None
+        pid = cards[0].get('ref', {}).get('proposal_id')
+        if not isinstance(pid, int) or pid != conv.pending_proposal_id:
+            return None
+        current = await proposal_repository.get(db, user_id, pid)
+        if current is None:
+            raise NotFoundError(PROPOSAL_NOT_FOUND)
+        # 승인/거절 재전송 시 새로운 변경이나 초안 무효화가 발생하지 않도록 한다.
+        already_decided = current.status != 'pending'
+        handler = {'approve': proposal_service.approve_locked, 'reject': proposal_service.reject_locked}[decision]
+        # ConflictError propagates as 409; no partial writes or misleading success message.
+        result = await handler(db, user_id, pid)
+        payload = deepcopy(conv.agent_state)
+        if decision == 'approve' and not already_decided:
+            state = ChatAgentState.from_storage(payload)
+            payload = state.model_copy(update={'goal_draft': None, 'goal_context': state.goal_context.model_copy(update={'pending_plan': None})}).to_storage()
+        if not await conversation_repository.update_agent_state(db, user_id, conv.id, payload, conv.state_version):
+            raise ConflictError('대화 상태가 변경되었습니다. 다시 시도해 주세요.')
+        content = ('조정안을 승인하여 작업 변경을 반영했어요. 변경 이력에 저장했어요.' if result.status == 'approved'
+                   else '조정안을 거절했어요. 작업 배정과 이미 기록한 가용 시간·실적은 그대로 유지해요.')
+        if already_decided:
+            content = '이미 승인된 조정안이에요. 중복 적용하지 않았어요.' if decision == 'approve' else '이미 거절된 조정안이에요. 추가 변경하지 않았어요.'
+        await _add_message(db, conv, MessageCreate(role='user', content=user_content))
+        msg = await _add_message(db, conv, MessageCreate(role='assistant', content=content,
+            ui_blocks=[UiBlock(type='replan_card', ref={'proposal_id': pid})]))
+        await drafts.sync(db, conv.id, payload, msg)
+        return msg
+
+
 async def replan_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
                            user_content: str, intent, today, use_adjuster=False, recommendation=None,
                            followup_enabled: bool = False) -> Message:

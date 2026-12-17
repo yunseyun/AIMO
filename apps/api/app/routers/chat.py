@@ -138,9 +138,21 @@ async def chat(
 
     # 재계획 요청은 미루기 작업 보고 및 목표 라우팅보다 먼저 처리한다.
     if settings.enable_replan_chat and not onboarding_field:
-        from app.agents.replan_chat import parse_replan_turn
+        from app.agents.replan_chat import ClarifyIntent, parse_replan_turn, proposal_decision
+        decision = proposal_decision(data.message)
+        if decision is not None and conversation_id is not None:
+            try:
+                decided = await conversation_service.replan_decision_turn(db, user_id, conversation_id,
+                    user_content=data.message, decision=decision)
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="조정안 처리 중 오류가 발생했습니다.") from None
+            if decided is not None:
+                return ChatResponse(conversation_id=decided.conversation_id, message_id=decided.id,
+                                    content=decided.content, ui_blocks=decided.ui_blocks)
         today = today_kst()
         intent = parse_replan_turn(data.message, today)
+        if decision is not None and data.message.strip().startswith("조정안"):
+            intent = ClarifyIntent(decision=True)
         if intent is not None:
             try:
                 from app.agents.adjuster import AdjusterRecommendation, recommend

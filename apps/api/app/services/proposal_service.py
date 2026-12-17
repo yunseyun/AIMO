@@ -120,51 +120,61 @@ def _json_value(v: Any) -> Any:
 async def approve(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        p = await proposal_repository.get(db, user_id, proposal_id)
-        if p is None:
-            raise NotFoundError(PROPOSAL_NOT_FOUND)
-        if p.status == "approved":
-            return ProposalDecision(id=p.id, status=p.status)  # 재전송: 최초 결과
-        if p.status != "pending":
-            raise ConflictError("이미 처리한 조정안입니다.")
-        if await user_repository.get_plan_version(db, user_id) != p.base_plan_version:
-            raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+        return await approve_locked(db, user_id, proposal_id)
 
-        logs: list[ChangeLog] = []
-        for c in p.changes:
-            task = await task_repository.get_task(db, user_id, c["task_id"])
-            if task is None:  # 버전이 같으면 일어나지 않지만 방어
-                raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
-            if task.archived_at is not None:
-                raise ConflictError(TASK_ARCHIVED)
-            before = {f: getattr(task, f) for f in TRACKED_FIELDS}
-            apply_change(task, c)
-            for f in TRACKED_FIELDS:
-                if getattr(task, f) != before[f]:
-                    logs.append(ChangeLog(proposal_id=p.id, task_id=task.id, field=f,
-                                          before=_json_value(before[f]), after=_json_value(getattr(task, f))))
-        await proposal_repository.add_all(db, logs)
-        await user_repository.bump_plan_version(db, user_id)
-        p.status, p.decided_at = "approved", datetime.now(UTC)
-        p.approved_plan_version = await user_repository.get_plan_version(db, user_id)
-        await db.flush()
-        return ProposalDecision(id=p.id, status=p.status)
+
+async def approve_locked(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
+    """호출자가 사용자 잠금 및 트랜잭션을 유지한다."""
+    p = await proposal_repository.get(db, user_id, proposal_id)
+    if p is None:
+        raise NotFoundError(PROPOSAL_NOT_FOUND)
+    if p.status == "approved":
+        return ProposalDecision(id=p.id, status=p.status)  # 재전송: 최초 결과
+    if p.status != "pending":
+        raise ConflictError("이미 처리한 조정안입니다.")
+    if await user_repository.get_plan_version(db, user_id) != p.base_plan_version:
+        raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+
+    logs: list[ChangeLog] = []
+    for c in p.changes:
+        task = await task_repository.get_task(db, user_id, c["task_id"])
+        if task is None:  # 버전이 같으면 일어나지 않지만 방어
+            raise ConflictError("계획이 바뀌어 새 조정안이 필요해요.")
+        if task.archived_at is not None:
+            raise ConflictError(TASK_ARCHIVED)
+        before = {f: getattr(task, f) for f in TRACKED_FIELDS}
+        apply_change(task, c)
+        for f in TRACKED_FIELDS:
+            if getattr(task, f) != before[f]:
+                logs.append(ChangeLog(proposal_id=p.id, task_id=task.id, field=f,
+                                      before=_json_value(before[f]), after=_json_value(getattr(task, f))))
+    await proposal_repository.add_all(db, logs)
+    await user_repository.bump_plan_version(db, user_id)
+    p.status, p.decided_at = "approved", datetime.now(UTC)
+    p.approved_plan_version = await user_repository.get_plan_version(db, user_id)
+    await db.flush()
+    return ProposalDecision(id=p.id, status=p.status)
 
 
 async def reject(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
     """대기 중인 조정안만 닫는다. 이미 기록된 실적·가용 시간과 작업 배정은 그대로다."""
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        p = await proposal_repository.get(db, user_id, proposal_id)
-        if p is None:
-            raise NotFoundError(PROPOSAL_NOT_FOUND)
-        if p.status == "rejected":
-            return ProposalDecision(id=p.id, status=p.status)
-        if p.status != "pending":
-            raise ConflictError("이미 처리한 조정안입니다.")
-        p.status, p.decided_at = "rejected", datetime.now(UTC)
-        await db.flush()
+        return await reject_locked(db, user_id, proposal_id)
+
+
+async def reject_locked(db: AsyncSession, user_id: str, proposal_id: int) -> ProposalDecision:
+    """호출자가 사용자 잠금 및 트랜잭션을 유지한다."""
+    p = await proposal_repository.get(db, user_id, proposal_id)
+    if p is None:
+        raise NotFoundError(PROPOSAL_NOT_FOUND)
+    if p.status == "rejected":
         return ProposalDecision(id=p.id, status=p.status)
+    if p.status != "pending":
+        raise ConflictError("이미 처리한 조정안입니다.")
+    p.status, p.decided_at = "rejected", datetime.now(UTC)
+    await db.flush()
+    return ProposalDecision(id=p.id, status=p.status)
 
 
 def _field_value(field: str, v: Any) -> Any:

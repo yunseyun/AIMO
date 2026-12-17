@@ -192,3 +192,98 @@ async def test_compound_message_error_rolls_back_both_facts(replan_api, session_
         assert (await db.get(Task, tasks[0]['id'])).progress_percent == 0
         assert not (await db.execute(select(ProgressEvent))).scalars().all()
         assert not (await db.execute(select(ChangeProposal))).scalars().all()
+
+
+async def test_relative_reduction_requires_absolute_confirmation(replan_api):
+    await seed(replan_api, USER_A, '코딩', minutes=120)
+    await set_time(replan_api, 480)
+    r = await send(replan_api, '이번 주 시간이 2시간 줄었어')
+    assert r.status_code == 200 and '360분' in r.json()['content'] and not r.json()['ui_blocks']
+    assert (await load(replan_api))['available_minutes'] == 480
+    confirmed = await send(replan_api, '이번 주 가용 시간: 6시간', r.json()['conversation_id'])
+    assert confirmed.status_code == 200
+    assert (await load(replan_api))['available_minutes'] == 360
+
+
+async def test_assign_week_checks_confirmed_destination_and_approval(replan_api):
+    t = (await seed(replan_api, USER_A, '코딩', minutes=120))[0]
+    r = await send(replan_api, '코딩 다음 주로 옮겨줘')
+    assert r.status_code == 200 and not r.json()['ui_blocks'] and '먼저 확정' in r.json()['content']
+    cid = r.json()['conversation_id']
+    assert (await send(replan_api, '다음 주 가용 시간: 1시간', cid)).status_code == 200
+    r = await send(replan_api, '코딩 다음 주로 옮겨줘', cid)
+    assert not r.json()['ui_blocks'] and '초과' in r.json()['content']
+    assert (await send(replan_api, '다음 주 가용 시간: 3시간', cid)).status_code == 200
+    r = await send(replan_api, '코딩 다음 주로 옮겨줘', cid)
+    pid = card(r)
+    p = await proposal(replan_api, pid)
+    assert p['week_start'] == '2026-12-21'
+    assert p['changes'] == [{'task_id': t['id'], 'action': 'assign_week', 'week_start': '2026-12-21'}]
+    assert p['impact']['after_proposal']['remaining_minutes'] == 120
+    assert (await replan_api.get(f"/tasks/{t['id']}", headers=auth(USER_A))).json()['week_start'] == WEEK
+    approved = await send(replan_api, '그렇게 해줘', cid)
+    assert approved.status_code == 200, approved.text
+    assert (await proposal(replan_api, pid))['status'] == 'approved'
+    assert (await replan_api.get(f"/tasks/{t['id']}", headers=auth(USER_A))).json()['week_start'] == '2026-12-21'
+    retry = await send(replan_api, '그렇게 해줘', cid)
+    assert retry.status_code == 200 and '중복 적용하지' in retry.json()['content']
+    assert (await replan_api.post(f'/proposals/{pid}/revert', headers=auth(USER_A))).status_code == 200
+    assert (await replan_api.get(f"/tasks/{t['id']}", headers=auth(USER_A))).json()['week_start'] == WEEK
+
+
+async def test_natural_reject_and_stale_approval(replan_api):
+    await seed(replan_api, USER_A, '코딩', '발표', minutes=120)
+    r = await send(replan_api, '이번 주 가용 시간: 2시간')
+    pid = card(r)
+    cid = r.json()['conversation_id']
+    rejected = await send(replan_api, '그대로 둘게', cid)
+    assert rejected.status_code == 200, rejected.text
+    assert (await proposal(replan_api, pid))['status'] == 'rejected'
+    assert (await load(replan_api))['available_minutes'] == 120
+    r = await send(replan_api, '이번 주 계획 조정해줘', cid)
+    pid = card(r)
+    await set_time(replan_api, 60)
+    assert (await send(replan_api, '조정안 승인해줘', cid)).status_code == 409
+    assert (await proposal(replan_api, pid))['status'] == 'pending'
+    assert (await load(replan_api))['remaining_minutes'] == 240
+    assert (await send(replan_api, '조정안 승인해줘', cid, user=USER_B)).status_code == 404
+
+
+async def test_old_card_not_implicitly_approved_after_other_turn(replan_api):
+    await seed(replan_api, USER_A, '코딩', minutes=120)
+    r = await send(replan_api, '이번 주 가용 시간: 1시간')
+    pid = card(r)
+    cid = r.json()['conversation_id']
+    assert (await send(replan_api, '이번 주 할 일 알려줘', cid)).status_code == 200
+    r = await send(replan_api, '조정안 승인해줘', cid)
+    assert r.status_code == 200 and not r.json()['ui_blocks']
+    assert (await proposal(replan_api, pid))['status'] == 'pending'
+
+
+async def test_natural_decision_message_failure_rolls_back(replan_api, monkeypatch):
+    await seed(replan_api, USER_A, '코딩', minutes=120)
+    r = await send(replan_api, '이번 주 가용 시간: 1시간')
+    pid = card(r)
+    original = conversation_service._add_message
+    async def fail(db, conv, data):
+        if data.role == 'assistant':
+            raise SQLAlchemyError('test failure')
+        return await original(db, conv, data)
+    monkeypatch.setattr(conversation_service, '_add_message', fail)
+    r2 = await send(replan_api, '그렇게 해줘', r.json()['conversation_id'])
+    assert r2.status_code == 500
+    assert (await proposal(replan_api, pid))['status'] == 'pending'
+    assert (await load(replan_api))['remaining_minutes'] == 120
+
+
+async def test_alternative_card_is_distinct_and_other_card_becomes_stale_after_approval(replan_api):
+    await seed(replan_api, USER_A, '조사', '코딩', minutes=120)
+    first = await send(replan_api, '이번 주 가용 시간: 2시간')
+    original = card(first)
+    second = await send(replan_api, '다른 조정안 보여줘', first.json()['conversation_id'])
+    alternate = card(second)
+    assert alternate != original
+    assert (await proposal(replan_api, original))['changes'] != (await proposal(replan_api, alternate))['changes']
+    assert (await load(replan_api))['remaining_minutes'] == 240
+    assert (await replan_api.post(f'/proposals/{alternate}/approve', headers=auth(USER_A))).status_code == 200
+    assert (await replan_api.post(f'/proposals/{original}/approve', headers=auth(USER_A))).status_code == 409
