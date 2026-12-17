@@ -232,6 +232,7 @@ Swagger: `{API_URL}/docs`
 - 회고는 생성 시점의 수치로 고정한다. 생성 후 추가된 기록은 같은 주 회고에 다시 반영하지 않는다.
 - `narrative`는 생성 직후 `null`이다(기록 없는 주 제외). B2가 `review_service.set_narrative(db, user_id, review_id, NarrativeIn(narrative))`로 저장한다. 수치는 바꾸지 않는다.
 - 처음 생성할 때 회고 도토리 3개를 지급한다(사용자·주차별 1회).
+- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
 
 성공 응답 예시
 
@@ -273,8 +274,6 @@ Swagger: `{API_URL}/docs`
   "references":[{"task_id":1,"event_id":3},{"task_id":2,"event_id":9}]
 }
 ```
-
-- 없는 회고 조회는 `404` `{"detail":"회고를 찾을 수 없습니다."}`.
 
 ### 보상 API 상세 계약(초안)
 
