@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { petReact } from "@/components/character/pet-reactions";
 import { getProgress, postProgress, undoProgress } from "@/lib/api/tasks";
 import { queryKeys } from "@/lib/query-keys";
 import type { ProgressResponse, Task } from "@/types/api";
@@ -59,6 +60,7 @@ export function useTaskCheck() {
         patchWeekTask(res.task.id, res.task);
       }
       queryClient.setQueryData(queryKeys.tasks.detail(res.task.id), res.task);
+      if (vars.action === "done") petReact("done");
       setNotice(
         vars.action === "done"
           ? { taskId: vars.task.id, kind: "done", eventId: res.event_id }

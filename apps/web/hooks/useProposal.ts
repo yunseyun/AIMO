@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { petReact } from "@/components/character/pet-reactions";
 import { ApiError } from "@/lib/api/client";
 import { approveProposal, getProposal, rejectProposal, revertProposal } from "@/lib/api/proposals";
 import { getTask } from "@/lib/api/tasks";
@@ -54,6 +55,9 @@ export function useProposal(proposalId: number) {
           ? rejectProposal(proposalId)
           : revertProposal(proposalId),
     onMutate: () => setNotice(null),
+    onSuccess: (_, action) => {
+      if (action === "approve") petReact("approved");
+    },
     onError: (err, action) =>
       setNotice({
         action,

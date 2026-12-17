@@ -149,6 +149,18 @@ h3 {
   animation: pet-bob 0.26s ease-in-out infinite;
 }
 
+/* 다람쥐 도구 고리: 다람쥐에서 퍼져 나오듯 펼친다 */
+@keyframes pet-ring-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@utility animate-pet-ring {
+  animation: pet-ring-in 0.24s var(--ease-aimo);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
