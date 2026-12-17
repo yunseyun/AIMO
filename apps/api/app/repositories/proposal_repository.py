@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import ChangeLog, ChangeProposal
+from app.models import ChangeLog, ChangeProposal, Goal, Task
 
 
 async def get(db: AsyncSession, user_id: str, proposal_id: int) -> ChangeProposal | None:
@@ -15,6 +15,30 @@ async def list_logs(db: AsyncSession, proposal_id: int) -> Sequence[ChangeLog]:
     """호출 전에 조정안 소유권을 확인한다."""
     stmt = select(ChangeLog).where(ChangeLog.proposal_id == proposal_id).order_by(ChangeLog.id)
     return (await db.execute(stmt)).scalars().all()
+
+
+async def list_proposals(db: AsyncSession, user_id: str, status: str | None, limit: int) -> Sequence[ChangeProposal]:
+    """사용자의 조정안 최신순."""
+    stmt = select(ChangeProposal).where(ChangeProposal.user_id == user_id)
+    if status is not None:
+        stmt = stmt.where(ChangeProposal.status == status)
+    return (await db.execute(stmt.order_by(ChangeProposal.id.desc()).limit(limit))).scalars().all()
+
+
+async def list_logs_for(db: AsyncSession, proposal_ids: list[int]) -> Sequence[ChangeLog]:
+    """호출 전에 조정안 소유권을 확인한다."""
+    if not proposal_ids:
+        return []
+    stmt = select(ChangeLog).where(ChangeLog.proposal_id.in_(proposal_ids)).order_by(ChangeLog.id)
+    return (await db.execute(stmt)).scalars().all()
+
+
+async def task_titles(db: AsyncSession, user_id: str, task_ids: set[int]) -> dict[int, str]:
+    if not task_ids:
+        return {}
+    stmt = (select(Task.id, Task.title).join(Goal, Task.goal_id == Goal.id)
+            .where(Goal.user_id == user_id, Task.id.in_(task_ids)))
+    return {tid: title for tid, title in (await db.execute(stmt)).all()}
 
 
 async def add(db: AsyncSession, obj) -> None:
