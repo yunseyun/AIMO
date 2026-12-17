@@ -11,6 +11,21 @@ export async function mockGetCurrentSemester(): Promise<Semester> {
   return structuredClone(semester);
 }
 
+/** GET /semesters */
+export async function mockGetSemesters(): Promise<Semester[]> {
+  await mockSleep(150, 300);
+  return structuredClone(mockSemesters());
+}
+
+/** 기본 시나리오(학기 id 2)에는 학기 고르기를 확인하도록 지난 학기를 덧붙인다 */
+export function mockSemesters(): Semester[] {
+  const { semester, weekStart } = mockDb();
+  if (!semester) return [];
+  if (semester.id !== 2) return [semester];
+  const past = { id: 1, name: "2026년 1학기", start_date: addDays(weekStart, -41 * 7), end_date: addDays(weekStart, -25 * 7 - 1) };
+  return [semester, past];
+}
+
 /** PATCH /semesters/{id}. 남은 작업의 주가 새 기간을 벗어나면 저장하지 않는다 */
 export async function mockUpdateSemester(id: number, changes: SemesterChanges): Promise<Semester> {
   await mockSleep(200, 400);
