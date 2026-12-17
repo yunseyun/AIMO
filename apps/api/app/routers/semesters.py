@@ -17,6 +17,11 @@ async def create_semester(data: SemesterCreate, user_id: CurrentUserId, db: Db):
     return await semester_service.create_semester(db, user_id, data)
 
 
+@router.get("", response_model=list[SemesterOut])
+async def list_semesters(user_id: CurrentUserId, db: Db):
+    return await semester_service.list_semesters(db, user_id)
+
+
 @router.get("/current", response_model=SemesterOut)
 async def get_current_semester(user_id: CurrentUserId, db: Db):
     return await semester_service.get_current_semester(db, user_id)

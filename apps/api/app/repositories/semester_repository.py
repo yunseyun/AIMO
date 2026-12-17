@@ -29,6 +29,12 @@ async def find_current(db: AsyncSession, user_id: str, today: date) -> Semester 
     return (await db.execute(stmt)).scalar_one_or_none()
 
 
+async def list_semesters(db: AsyncSession, user_id: str) -> Sequence[Semester]:
+    """사용자의 학기, 시작일 최신순."""
+    stmt = select(Semester).where(Semester.user_id == user_id).order_by(Semester.start_date.desc(), Semester.id.desc())
+    return (await db.execute(stmt)).scalars().all()
+
+
 async def add(db: AsyncSession, semester: Semester) -> Semester:
     db.add(semester)
     await db.flush()

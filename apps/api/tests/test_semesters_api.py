@@ -107,3 +107,17 @@ async def test_current_rules(api, today):
 async def test_current_is_per_user(api, today):
     await api.post("/semesters", json=FALL, headers=auth(USER_A))
     assert (await api.get("/semesters/current", headers=auth(USER_B))).status_code == 404
+
+
+async def test_list_semesters_newest_first_and_isolated(api):
+    assert (await api.get("/semesters", headers=auth(USER_A))).json() == []
+    fall = (await api.post("/semesters", json=FALL, headers=auth(USER_A))).json()
+    spring = (await api.post("/semesters", json=SPRING, headers=auth(USER_A))).json()
+    await api.post("/semesters", json={"name": "B 학기", **{k: FALL[k] for k in ("start_date", "end_date")}},
+                   headers=auth(USER_B))
+
+    res = await api.get("/semesters", headers=auth(USER_A))
+    assert res.status_code == 200
+    assert res.json() == [spring, fall]
+    assert [s["name"] for s in (await api.get("/semesters", headers=auth(USER_B))).json()] == ["B 학기"]
+    assert (await api.get("/semesters")).status_code == 401
