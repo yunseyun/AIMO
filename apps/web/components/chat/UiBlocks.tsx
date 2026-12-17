@@ -46,6 +46,7 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
               <TaskCard
                 key={key}
                 taskId={block.ref.task_id}
+                progressEventId={block.ref.progress_event_id}
                 onAsk={onAsk}
                 chatBusy={chatBusy}
                 showReward={showReward(block.ref.task_id)}

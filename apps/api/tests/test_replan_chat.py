@@ -145,3 +145,50 @@ async def test_message_failure_rolls_back_fact_and_proposal(replan_api, session_
     assert (await load(replan_api))['available_minutes'] == 480
     async with session_factory() as db:
         assert not (await db.execute(select(ChangeProposal))).scalars().all()
+
+
+async def test_compound_progress_then_availability_uses_latest_load(replan_api):
+    tasks = await seed(replan_api, USER_A, '자료 조사', '발표', '코딩', minutes=120)
+    await set_time(replan_api, 480)
+    r = await send(replan_api, '자료 조사는 절반 했고 이번 주엔 4시간밖에 못 써')
+    assert r.status_code == 200, r.text
+    blocks = r.json()['ui_blocks']
+    task_ref = next(b['ref'] for b in blocks if b['type'] == 'task_card')
+    assert task_ref['task_id'] == tasks[0]['id'] and task_ref['progress_event_id'] > 0
+    pid = next(b['ref']['proposal_id'] for b in blocks if b['type'] == 'replan_card')
+    p = await proposal(replan_api, pid)
+    assert p['impact']['current']['remaining_minutes'] == 300
+    assert (await load(replan_api))['available_minutes'] == 240
+    assert (await replan_api.post(f'/proposals/{pid}/reject', headers=auth(USER_A))).status_code == 200
+    assert (await load(replan_api))['remaining_minutes'] == 300
+    assert (await replan_api.get(f"/tasks/{tasks[0]['id']}", headers=auth(USER_A))).json()['progress_percent'] == 50
+    for task in tasks:
+        assert (await replan_api.get(f"/tasks/{task['id']}", headers=auth(USER_A))).json()['week_start'] == WEEK
+
+
+async def test_compound_ambiguous_task_keeps_availability(replan_api):
+    await seed(replan_api, USER_A, '자료 조사', '자료 조사')
+    await set_time(replan_api, 480)
+    r = await send(replan_api, '자료 조사는 절반 했고 이번 주엔 4시간밖에 못 써')
+    assert r.status_code == 200, r.text
+    assert '가용 시간도 아직 변경하지' in r.json()['content']
+    assert (await load(replan_api))['available_minutes'] == 480
+
+
+async def test_compound_message_error_rolls_back_both_facts(replan_api, session_factory, monkeypatch):
+    from app.models import ProgressEvent, Task
+    tasks = await seed(replan_api, USER_A, '자료 조사', '발표', '코딩', minutes=120)
+    await set_time(replan_api, 480)
+    original = conversation_service._add_message
+    async def fail(db, conv, data):
+        if data.role == 'assistant':
+            raise SQLAlchemyError('test failure')
+        return await original(db, conv, data)
+    monkeypatch.setattr(conversation_service, '_add_message', fail)
+    r = await send(replan_api, '자료 조사는 절반 했고 이번 주엔 4시간밖에 못 써')
+    assert r.status_code == 500, r.text
+    assert (await load(replan_api))['available_minutes'] == 480
+    async with session_factory() as db:
+        assert (await db.get(Task, tasks[0]['id'])).progress_percent == 0
+        assert not (await db.execute(select(ProgressEvent))).scalars().all()
+        assert not (await db.execute(select(ChangeProposal))).scalars().all()

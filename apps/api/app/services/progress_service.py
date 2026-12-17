@@ -85,6 +85,30 @@ async def record_locked(db: AsyncSession, user_id: str, task_id: int, data: Prog
     return await _finish(db, user_id, task, before, event)
 
 
+async def record_observation_locked(
+    db: AsyncSession, user_id: str, task_id: int, *,
+    note: str | None, reason: str | None, actual_minutes: int | None,
+    performed_on: date,
+) -> ProgressResult:
+    """상태를 추측하지 않는 수행 메모. 호출자가 사용자 잠금/트랜잭션을 유지한다.
+
+    기존 이벤트 계약의 적용 후 상태/이전 상태를 동일하게 저장하므로
+    미수행 보고가 건너뜀이나 배정 해제로 바뀌지 않는다.
+    """
+    if note is None and reason is None and actual_minutes is None:
+        raise ValueError("기록할 실행 정보가 없습니다.")
+    if actual_minutes is not None and actual_minutes < 0:
+        raise ValueError("실제 소요 시간은 음수일 수 없습니다.")
+    task = await _owned_task(db, user_id, task_id)
+    before = _state(task)
+    event = ProgressEvent(
+        task_id=task.id, kind="record", status=task.status, percent=task.progress_percent,
+        note=note, reason=reason, actual_minutes=actual_minutes, performed_on=performed_on,
+        prev_status=before[0], prev_percent=before[1], prev_week_start=before[2],
+    )
+    return await _finish(db, user_id, task, before, event)
+
+
 async def record(db: AsyncSession, user_id: str, task_id: int, data: ProgressIn) -> ProgressResult:
     async with db.begin():
         await user_repository.lock_user(db, user_id)

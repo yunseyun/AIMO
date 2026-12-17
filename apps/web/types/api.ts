@@ -36,7 +36,7 @@ export type UiBlock =
   | { type: "semester_card"; ref: SemesterCardRef }
   | { type: "goal_card"; ref: GoalCardRef }
   | { type: "roadmap"; ref: { goal_id: number } }
-  | { type: "task_card"; ref: { task_id: number } }
+  | { type: "task_card"; ref: { task_id: number; progress_event_id?: number } }
   | { type: "replan_card"; ref: { proposal_id: number } }
   | { type: "memory_panel"; ref: Record<string, never> }
   | { type: "review_panel"; ref: { week_start: string } }
