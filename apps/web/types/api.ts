@@ -464,6 +464,12 @@ export interface RewardsOut {
   history: (Omit<RewardTransaction, "cause_event_id"> & { cause_event_id?: number | null })[];
 }
 
+/** POST /rewards/feed 응답 (초안 — 프론트 제안, B1 합의 필요) */
+export interface FeedResult {
+  /** 먹이를 준 뒤 남은 도토리 */
+  acorns: number;
+}
+
 /** 화면에서 쓰는 도토리 정보. getRewards()가 RewardsOut을 이 형태로 바꿔 준다. */
 export interface Rewards {
   balance: number;

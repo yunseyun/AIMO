@@ -1,21 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PetToolRing, ringDirection } from "@/components/character/PetToolRing";
 import { HOME, PetMotion, poseWidth } from "@/components/character/pet-motion";
 import { onPetReact, petReact } from "@/components/character/pet-reactions";
+import { AcornIcon } from "@/components/common/icons";
 import { openToolNear } from "@/components/tools/open-tool";
-import { getRewards } from "@/lib/api/tasks";
+import { feedPet, getRewards } from "@/lib/api/tasks";
 import { cn } from "@/lib/cn";
 import { queryKeys } from "@/lib/query-keys";
 import type { ToolId } from "@/stores/tools-store";
+import type { Rewards } from "@/types/api";
 
 /** 이만큼 움직이면 누르기가 아니라 끌기로 본다 (가이드 §6.4) */
 const DRAG_START_PX = 5;
 /** 지나가다 스친 것과 구분하려고 잠깐 머물러야 고리를 연다. 닫을 때는 잠깐 벗어나도 봐준다 */
 const MENU_OPEN_MS = 140;
 const MENU_CLOSE_MS = 280;
+/** 도토리가 떨어져 입에 닿을 때까지 (globals.css pet-feed와 맞춤) */
+const FEED_DROP_MS = 420;
 
 interface PetLaneProps {
   className?: string;
@@ -30,7 +34,7 @@ interface PetLaneProps {
  * 길 왼쪽 끝에 방석(house.png)이 있고, 다람쥐는 평소 방석에서 잔다(sleep). 점선 땅은 방석 오른쪽부터 깐다.
  * 채팅을 하면 방석에서 내려와 길을 돌아다니고, 한동안 조용하면 방석으로 돌아가 잔다 (pet-motion.ts).
  * 누르면 반응하고(쓰다듬기), 끌면 들려 올라왔다가 놓은 곳의 길이나 방석에 내려앉는다.
- * 마우스를 올리면 둘레에 도구 고리(메모장·계산기·달력·타임어택)가 펼쳐진다. 터치·키보드는 누르면 열린다.
+ * 마우스를 올리면 둘레에 도구 고리(메모장·계산기·먹이주기·달력·타임어택)가 펼쳐진다. 터치·키보드는 누르면 열린다.
  * 머리줄 높이는 그대로 두고, 그림은 머리줄 위로 넘쳐도 된다 (다람쥐 말고는 클릭을 막지 않게 pointer-events 끔).
  * 포즈 원본을 0.44배로 그린다 (§6.2 모바일 배율).
  */
@@ -117,6 +121,36 @@ export function PetLane({ className, activityKey, thinking }: PetLaneProps) {
       motionRef.current?.react({ pose: "love", text: `도토리 +${balance - before}!` });
     }
   }, [balance]);
+
+  // 먹이주기. 서버에서 실제로 줄어든 뒤에만 먹는 모습을 보여준다. 고리는 열어 둬서 이어서 줄 수 있다
+  const queryClient = useQueryClient();
+  const [fedCount, setFedCount] = useState(0);
+  /** 더블클릭으로 두 개가 나가지 않게, 다시 그려지기 전에도 막는다 */
+  const feedingRef = useRef(false);
+  const feed = useMutation({
+    mutationFn: feedPet,
+    onSuccess: async ({ acorns }) => {
+      setFedCount((n) => n + 1);
+      setTimeout(() => petReact("fed"), FEED_DROP_MS);
+      await queryClient.cancelQueries({ queryKey: queryKeys.rewards });
+      queryClient.setQueryData<Rewards>(queryKeys.rewards, (old) => old && { ...old, balance: acorns });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.rewards });
+    },
+    onError: (err) => {
+      const status = (err as { status?: number }).status;
+      if (status === 409) void queryClient.invalidateQueries({ queryKey: queryKeys.rewards });
+      petReact(status === 409 ? "no_acorn" : status === 404 || status === 405 ? "feed_unavailable" : "feed_failed");
+    },
+    onSettled: () => {
+      feedingRef.current = false;
+    },
+  });
+  const onFeed = () => {
+    if (feedingRef.current) return;
+    if (balance !== undefined && balance < 1) return petReact("no_acorn");
+    feedingRef.current = true;
+    feed.mutate();
+  };
 
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
@@ -227,7 +261,13 @@ export function PetLane({ className, activityKey, thinking }: PetLaneProps) {
             />
           </span>
         </button>
-        {menuOpen ? <PetToolRing direction={menuDir} onPick={pickTool} /> : null}
+        {menuOpen ? <PetToolRing direction={menuDir} acorns={balance} onFeed={onFeed} onPick={pickTool} /> : null}
+        {/* 떨어지는 도토리. 줄 때마다 새로 그려 다시 움직인다 */}
+        {fedCount > 0 ? (
+          <span key={fedCount} aria-hidden="true" className="absolute bottom-6 left-0.5 z-10 animate-pet-feed">
+            <AcornIcon width={18} height={18} />
+          </span>
+        ) : null}
         <span
           ref={bubbleRef}
           role="status"

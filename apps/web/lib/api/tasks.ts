@@ -1,6 +1,7 @@
 import { USE_MOCK } from "@/lib/config";
 import { apiFetch } from "@/lib/api/client";
 import {
+  mockFeedPet,
   mockGetGoals,
   mockGetLoad,
   mockGetProgress,
@@ -12,7 +13,7 @@ import {
   mockPostProgress,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Goal, GoalUpdate, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
+import type { FeedResult, Goal, GoalUpdate, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
@@ -90,4 +91,10 @@ export async function getRewards(): Promise<Rewards> {
     minutes_to_next_acorn: MINUTES_PER_ACORN - out.carry_minutes,
     history: out.history.map((h) => ({ ...h, cause_event_id: h.cause_event_id ?? null })),
   };
+}
+
+/** POST /rewards/feed — 다람쥐에게 도토리 1개 주기 (초안). 잔액이 없으면 409, 아직 없는 서버에서는 404 */
+export function feedPet(): Promise<FeedResult> {
+  if (USE_MOCK) return mockFeedPet();
+  return apiFetch<FeedResult>("/rewards/feed", { method: "POST" });
 }

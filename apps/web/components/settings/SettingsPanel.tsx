@@ -23,7 +23,7 @@ export function SettingsPanel() {
         <div className="flex items-center justify-between gap-3">
           <p>
             다람쥐 보이기
-            <span className="block text-[12.5px] text-muted">끄면 다람쥐에 붙은 도구(메모장·계산기·달력·타임어택)도 숨겨져요. 이 브라우저에만 저장돼요.</span>
+            <span className="block text-[12.5px] text-muted">끄면 다람쥐에 붙은 도구(메모장·계산기·달력·타임어택)와 먹이주기도 숨겨져요. 이 브라우저에만 저장돼요.</span>
           </p>
           <Switch label="다람쥐 보이기" checked={showPet} onChange={setShowPet} />
         </div>
