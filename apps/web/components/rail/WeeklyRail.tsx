@@ -55,7 +55,7 @@ export function WeeklyRail() {
             {plan.load ? (
               <LoadBox
                 load={plan.load}
-                onAdjust={() => chat.send("계획 조정해 줘")}
+                onAdjust={() => chat.send("이번 주 계획 조정해 줘")}
                 adjustDisabled={chat.isWaiting || chat.isLoading}
               />
             ) : null}

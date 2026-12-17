@@ -3,6 +3,7 @@ import { formatMinutes } from "@/lib/format";
 import { withObjectParticle } from "@/lib/navigation";
 import { mockDb } from "@/mocks/db";
 import {
+  collectGoal,
   collectSemester,
   findDraft,
   findReceipt,
@@ -10,6 +11,7 @@ import {
   reviewSemester,
   runAction,
   saveReceipt,
+  startGoal,
   type MockReply,
 } from "@/mocks/onboarding";
 import { createProposal } from "@/mocks/proposals";
@@ -153,6 +155,20 @@ function matchWeekTask(text: string): Task | null {
 function pickReply(message: string): MockReply {
   const text = message.replace(/\s+/g, " ").trim();
 
+  const newMinutes = /예상 시간 (\d+)분으로 바꿔/.exec(text);
+  const target = newMinutes && matchWeekTask(text);
+  if (newMinutes && target) {
+    const proposal = createProposal({
+      week_start: mockDb().weekStart,
+      reason: `${target.title} 예상 시간 변경 요청`,
+      changes: [{ task_id: target.id, action: "set_minutes", new_est_minutes: Number(newMinutes[1]) }],
+    });
+    return {
+      content: "예상 시간을 바꾸는 조정안을 만들었어요. 승인하면 그때 반영할게요.",
+      ui_blocks: [{ type: "replan_card", ref: { proposal_id: proposal.id } }],
+      mascot: { state: "adjust" },
+    };
+  }
   if (/시간 (바꾸|변경)/.test(text)) {
     // 예상 시간은 조정안(set_minutes) 승인으로만 바뀐다. 바로 바꿨다고 말하지 않는다 (가이드 §4.4).
     const task = matchWeekTask(text);
@@ -264,13 +280,6 @@ function pickReply(message: string): MockReply {
       mascot: { state: "review" },
     };
   }
-  if (/목표/.test(text)) {
-    return {
-      content: "좋아요. 어떤 목표인지 한 문장으로 알려주세요. 언제까지 무엇을 만들고 싶은지 말해 주면 초안을 만들어 볼게요.",
-      ui_blocks: [],
-      mascot: { state: "goal_setting" },
-    };
-  }
   return {
     content: "알려줘서 고마워요. 이번 주 계획에 반영할 게 있으면 편하게 말해 주세요.",
     ui_blocks: [],
@@ -336,7 +345,11 @@ function reply(req: ChatRequest): MockReply {
   const semester = mockDb().semester;
   if (!semester) return collectSemester(req.message);
   if (/학기 정보.*(수정|변경|확인)/.test(req.message)) return reviewSemester(semester);
-  return pickReply(req.message);
+  const labeled = /^(목표|완료 기준|기한)\s*[:：]/.test(req.message.trim());
+  if (!labeled && /목표.*(추가|세우|정하|만들)/.test(req.message)) return startGoal();
+  // 목표를 정리하는 중에도 작업 보고·조정 요청은 따로 처리한다
+  if (!labeled && /끝냈어|못 했어|조정|회고|할 일/.test(req.message)) return pickReply(req.message);
+  return collectGoal(req.message) ?? pickReply(req.message);
 }
 
 export async function mockPostChat(req: ChatRequest): Promise<ChatResponse> {
