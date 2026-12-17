@@ -43,6 +43,7 @@ export function useProposal(proposalId: number) {
 
   const refreshPlan = () => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.proposals.detail(proposalId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.proposals.history });
     void queryClient.invalidateQueries({ queryKey: queryKeys.tasks.all });
     void queryClient.invalidateQueries({ queryKey: queryKeys.load.all });
   };

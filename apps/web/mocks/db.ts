@@ -1,5 +1,5 @@
 import { addDays, thisWeekStart } from "@/lib/week";
-import type { ChangeLog, Goal, Milestone, Proposal, RewardTransaction, Semester, Task } from "@/types/api";
+import type { ChangeLog, Goal, LoadFigures, Milestone, Proposal, RewardTransaction, Semester, Task } from "@/types/api";
 
 /*
  * 화면 개발용 Mock 저장소. 새로고침하면 처음 상태로 돌아간다.
@@ -23,6 +23,12 @@ export interface MockProgressEvent {
   before: Pick<Task, "status" | "progress_percent" | "week_start">;
 }
 
+export interface MockProposal extends Proposal {
+  approved_plan_version: number | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
 interface MockDb {
   weekStart: string;
   /** 현재 학기. null이면 GET /semesters/current가 404 */
@@ -43,7 +49,7 @@ interface MockDb {
    * 조정안 승인·되돌리기의 409 판정에 쓴다.
    */
   planVersion: number;
-  proposals: (Proposal & { approved_plan_version: number | null })[];
+  proposals: MockProposal[];
   changeLogs: ChangeLog[];
   /** 도토리 원장 (GET /rewards 초안). 지난주까지 모은 값으로 시작한다. */
   rewards: { balance: number; taskMinutesTotal: number; history: RewardTransaction[]; nextTxId: number };
@@ -108,8 +114,7 @@ function seed(): MockDb {
     nextEventId: 1,
     failOnce: new Set(),
     planVersion: 7,
-    proposals: [],
-    changeLogs: [],
+    ...seedHistory(week),
     // 지난주: 작업 285분(도토리 9개, 다음 도토리까지 15분) + 주간 회고 3개 = 12개
     rewards: {
       balance: 12,
@@ -122,7 +127,74 @@ function seed(): MockDb {
     },
   };
   applyScenario(db, readScenario());
+  // 작업이 없는 시나리오에는 이력도 없다
+  if (db.tasks.length === 0) Object.assign(db, { proposals: [], changeLogs: [] });
   return db;
+}
+
+/** 지난주까지의 조정 이력: 그대로 둠 → 되돌림 → 반영함. 마지막 것은 지금 작업 값과 맞아 되돌릴 수 있다 */
+function seedHistory(week: string): Pick<MockDb, "proposals" | "changeLogs"> {
+  const lastWeek = addDays(week, -7);
+  const at = (day: number, time: string) => `${addDays(week, day)}T${time}:00Z`;
+  const figures: LoadFigures = {
+    available_minutes: 480,
+    usable_minutes: 384,
+    remaining_minutes: 360,
+    overload_minutes: 0,
+    over_available_minutes: 0,
+    load_status: "within",
+    feasible: true,
+  };
+  const common = { week_start: lastWeek, impact: { current: figures, after_proposal: figures } };
+  const change = (id: number, proposal_id: number, kind: ChangeLog["kind"], task_id: number, created_at: string, field: string, before: unknown, after: unknown): ChangeLog =>
+    ({ id, proposal_id, kind, task_id, field, before, after, created_at });
+  return {
+    proposals: [
+      {
+        ...common,
+        id: 9,
+        status: "rejected",
+        base_plan_version: 3,
+        approved_plan_version: null,
+        reason: "지난주 시간이 부족해 LC 모의고사를 이번 주로 옮겨요.",
+        changes: [{ task_id: 4, action: "assign_week", week_start: week }],
+        created_at: at(-7, "03:10"),
+        decided_at: at(-7, "03:12"),
+      },
+      {
+        ...common,
+        id: 10,
+        status: "reverted",
+        base_plan_version: 4,
+        approved_plan_version: 5,
+        reason: "기능 목록을 핵심만 먼저 정리해요.",
+        changes: [{ task_id: 3, action: "set_minutes", new_est_minutes: 60 }],
+        created_at: at(-6, "11:00"),
+        decided_at: at(-6, "11:02"),
+      },
+      {
+        ...common,
+        id: 11,
+        status: "approved",
+        base_plan_version: 6,
+        approved_plan_version: 7,
+        reason: "아르바이트가 늘어서 인터뷰 질문은 미루고 조사 시간을 줄여요.",
+        changes: [
+          { task_id: 6, action: "postpone" },
+          { task_id: 2, action: "set_minutes", new_est_minutes: 90 },
+        ],
+        created_at: at(-3, "12:20"),
+        decided_at: at(-3, "12:24"),
+      },
+    ],
+    changeLogs: [
+      change(1, 10, "apply", 3, at(-6, "11:02"), "est_minutes", 120, 60),
+      change(2, 10, "revert", 3, at(-6, "11:30"), "est_minutes", 60, 120),
+      change(3, 11, "apply", 6, at(-3, "12:24"), "status", "todo", "postponed"),
+      change(4, 11, "apply", 6, at(-3, "12:24"), "week_start", lastWeek, null),
+      change(5, 11, "apply", 2, at(-3, "12:24"), "est_minutes", 120, 90),
+    ],
+  };
 }
 
 /*

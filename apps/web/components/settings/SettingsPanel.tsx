@@ -1,6 +1,7 @@
 "use client";
 
 import { AvailabilitySection } from "@/components/settings/AvailabilitySection";
+import { ChangeHistorySection } from "@/components/settings/ChangeHistorySection";
 import { MemorySection } from "@/components/settings/MemorySection";
 import { Section } from "@/components/settings/Section";
 import { SemesterSection } from "@/components/settings/SemesterSection";
@@ -8,8 +9,8 @@ import { Switch } from "@/components/settings/Switch";
 import { useUiStore } from "@/stores/ui-store";
 
 /**
- * 설정 패널 (가이드 §4.5 "설정"): 가용 시간 · 학기 · AI가 알게 된 나 · 캐릭터.
- * 고정 일정과 전체 변경 이력은 조회 API가 없어 두지 않는다 (조정안 되돌리기는 채팅 카드에서).
+ * 설정 패널 (가이드 §4.5 "설정"): 가용 시간 · 학기 · AI가 알게 된 나 · 변경 이력 · 캐릭터.
+ * 고정 일정은 조회 API가 없어 두지 않는다.
  */
 export function SettingsPanel() {
   const showPet = useUiStore((s) => s.showPet);
@@ -19,6 +20,7 @@ export function SettingsPanel() {
       <AvailabilitySection />
       <SemesterSection />
       <MemorySection />
+      <ChangeHistorySection />
       <Section title="캐릭터">
         <div className="flex items-center justify-between gap-3">
           <p>

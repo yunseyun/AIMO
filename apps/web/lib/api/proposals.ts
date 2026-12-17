@@ -3,11 +3,12 @@ import { apiFetch } from "@/lib/api/client";
 import {
   mockApproveProposal,
   mockGetProposal,
+  mockGetProposalHistory,
   mockGetProposalLogs,
   mockRejectProposal,
   mockRevertProposal,
 } from "@/mocks/proposals";
-import type { ChangeLog, Proposal, ProposalDecision } from "@/types/api";
+import type { ChangeLog, Proposal, ProposalDecision, ProposalHistoryItem } from "@/types/api";
 
 /*
  * 재계획 조정안 (api-spec "POST /proposals" ~ "재계획 되돌리기").
@@ -18,6 +19,12 @@ import type { ChangeLog, Proposal, ProposalDecision } from "@/types/api";
 export function getProposal(id: number): Promise<Proposal> {
   if (USE_MOCK) return mockGetProposal(id);
   return apiFetch<Proposal>(`/proposals/${id}`);
+}
+
+/** GET /proposals — 전체 변경 이력. 최신순으로 최근 50개 (서버 기본값) */
+export function getProposalHistory(): Promise<ProposalHistoryItem[]> {
+  if (USE_MOCK) return mockGetProposalHistory();
+  return apiFetch<ProposalHistoryItem[]>("/proposals");
 }
 
 /**

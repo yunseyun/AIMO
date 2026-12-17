@@ -1,8 +1,8 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart } from "@/lib/week";
-import { mockDb, mockSleep } from "@/mocks/db";
+import { mockDb, mockSleep, type MockProposal } from "@/mocks/db";
 import { assertMonday, computeLoadFigures, findTask } from "@/mocks/tasks";
-import type { ChangeLog, Proposal, ProposalChange, ProposalCreate, ProposalDecision, Task } from "@/types/api";
+import type { ChangeLog, Proposal, ProposalChange, ProposalCreate, ProposalDecision, ProposalHistoryItem, Task } from "@/types/api";
 
 /*
  * 재계획 조정안 Mock. 규칙은 docs/api-spec.md "POST /proposals" ~ "재계획 되돌리기(초안)"를 따른다.
@@ -20,10 +20,12 @@ function findProposal(id: number) {
   return p;
 }
 
-/** 응답에는 서버 내부 값(approved_plan_version)을 넣지 않는다 */
-function toProposal(p: ReturnType<typeof findProposal>): Proposal {
-  const out: Partial<typeof p> = clone(p);
+/** 응답에는 조정안 조회에 없는 값(서버 내부 버전·시각)을 넣지 않는다 */
+function toProposal(p: MockProposal): Proposal {
+  const out: Partial<MockProposal> = clone(p);
   delete out.approved_plan_version;
+  delete out.created_at;
+  delete out.decided_at;
   return out as Proposal;
 }
 
@@ -68,18 +70,42 @@ export function createProposal(req: ProposalCreate): Proposal {
   const simulated = clone(db.tasks);
   for (const c of req.changes) applyChange(simulated.find((t) => t.id === c.task_id)!, c);
 
-  const proposal = {
+  const proposal: MockProposal = {
     id: db.proposals.length ? Math.max(...db.proposals.map((p) => p.id)) + 1 : 12,
-    status: "pending" as const,
+    status: "pending",
     week_start: week,
     base_plan_version: db.planVersion,
     approved_plan_version: null,
+    created_at: new Date().toISOString(),
+    decided_at: null,
     reason: req.reason,
     changes: clone(req.changes),
     impact: { current: computeLoadFigures(week), after_proposal: computeLoadFigures(week, simulated) },
   };
   db.proposals.push(proposal);
   return toProposal(proposal);
+}
+
+/** GET /proposals — 전체 변경 이력, 최신순 */
+export async function mockGetProposalHistory(): Promise<ProposalHistoryItem[]> {
+  await mockSleep(200, 400);
+  const db = mockDb();
+  return clone(
+    db.proposals
+      .toSorted((a, b) => b.id - a.id)
+      .slice(0, 50)
+      .map(({ id, status, week_start, reason, changes, created_at, decided_at }) => ({
+        id,
+        status,
+        week_start,
+        reason,
+        changes,
+        created_at,
+        decided_at,
+        logs: db.changeLogs.filter((l) => l.proposal_id === id),
+        tasks: [...new Set(changes.map((c) => c.task_id))].map((taskId) => ({ id: taskId, title: findTask(taskId).title })),
+      })),
+  );
 }
 
 /** GET /proposals/{id} */
@@ -106,6 +132,7 @@ export async function mockApproveProposal(id: number): Promise<ProposalDecision>
   db.planVersion++;
   p.approved_plan_version = db.planVersion;
   p.status = "approved";
+  p.decided_at = now;
   return { id, status: "approved" };
 }
 
@@ -116,6 +143,7 @@ export async function mockRejectProposal(id: number): Promise<ProposalDecision> 
   if (p.status === "rejected") return { id, status: "rejected" };
   if (p.status !== "pending") throw new ApiError(409, "이미 처리한 조정안입니다.");
   p.status = "rejected";
+  p.decided_at = new Date().toISOString();
   return { id, status: "rejected" };
 }
 

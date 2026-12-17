@@ -30,6 +30,7 @@ export const queryKeys = {
   availabilityPattern: ["availability-pattern"] as const,
   proposals: {
     all: ["proposals"] as const,
+    history: ["proposals", "history"] as const,
     detail: (id: number) => ["proposals", id] as const,
     logs: (id: number) => ["proposals", id, "logs"] as const,
   },
