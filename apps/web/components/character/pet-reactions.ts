@@ -24,6 +24,16 @@ const REACTIONS = {
   goal_done: [{ pose: "trophy", text: "목표 달성!" }],
   review: [{ pose: "check", text: "성과 확인하기!" }],
   confused: [{ pose: "hmm", text: "음...?" }],
+  /** 먹이주기. 실제로 차감된 뒤에만 먹는다 */
+  fed: [
+    { pose: "love", text: "냠냠! 고마워!" },
+    { pose: "excited", text: "맛있다!" },
+    { pose: "fight", text: "힘이 난다!" },
+  ],
+  no_acorn: [{ pose: "wave", text: "도토리는 할 일을 마치면 생겨!" }],
+  feed_failed: [{ pose: "hmm", text: "잘 안 됐어. 조금 뒤에 다시 줄래?" }],
+  /** 서버에 먹이주기 API가 아직 없을 때 */
+  feed_unavailable: [{ pose: "wave", text: "먹이주기는 준비 중이야!" }],
   /** 타임어택 시작·끝 */
   time_start: [{ pose: "fight", text: "파이팅!" }],
   time_up: [{ pose: "didit", text: "시간 끝! 수고했어!" }],

@@ -1,7 +1,7 @@
 import { ApiError } from "@/lib/api/client";
 import { thisWeekStart, todaySeoul } from "@/lib/week";
 import { MOCK_ACORN_MINUTES, MOCK_BUFFER_RATIO, mockDb, mockSleep } from "@/mocks/db";
-import type { Availability, AvailabilityRequest, Goal, GoalUpdate, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut } from "@/types/api";
+import type { Availability, AvailabilityRequest, Goal, GoalUpdate, Load, LoadFigures, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Task, TaskQuery, RewardsOut, FeedResult } from "@/types/api";
 
 /*
  * 목표·작업·실행 기록·부하 Mock. 규칙은 docs/api-spec.md를 따른다.
@@ -60,6 +60,15 @@ export async function mockGetRewards(): Promise<RewardsOut> {
     carry_minutes: r.taskMinutesTotal % MOCK_ACORN_MINUTES,
     history: r.history,
   });
+}
+
+/** POST /rewards/feed (초안). 한 번에 1개, 없으면 409 */
+export async function mockFeedPet(): Promise<FeedResult> {
+  await mockSleep(150, 300);
+  const r = mockDb().rewards;
+  if (r.balance < 1) throw new ApiError(409, "도토리가 없어요.");
+  r.balance -= 1;
+  return { acorns: r.balance };
 }
 
 /** GET /goals */

@@ -1,16 +1,19 @@
 "use client";
 
+import { AcornIcon } from "@/components/common/icons";
 import { TOOLS } from "@/components/tools/tools";
 import { formatClock, useTimerSeconds } from "@/hooks/useTimerSeconds";
 import { useToolsStore, type ToolId } from "@/stores/tools-store";
 
 const INNER = 48;
 const OUTER = 110;
-const SEGMENT_DEG = 58;
+const SEGMENT_DEG = 48;
 /** 조각 사이 간격과 안쪽·바깥쪽 모서리 둥글기 (px) */
 const GAP = 5;
 const CORNER: Record<number, number> = { [INNER]: 7, [OUTER]: 14 };
-const SPAN = SEGMENT_DEG * TOOLS.length;
+/** 왼쪽부터. 먹이주기는 다람쥐 머리 위 가운데 */
+const ITEMS = [...TOOLS.slice(0, 2), { id: "feed" as const, label: "먹이주기", icon: AcornIcon }, ...TOOLS.slice(2)];
+const SPAN = SEGMENT_DEG * ITEMS.length;
 /** 발끝에서 고리 중심까지의 높이 (다람쥐 몸 가운데) */
 const CENTER_UP = 24;
 /** 화면 가장자리와 띄울 거리 */
@@ -79,11 +82,14 @@ function segmentPath(from: number, to: number) {
 interface PetToolRingProps {
   /** ringDirection()으로 정한 방향 */
   direction: number;
+  /** 남은 도토리. 아직 모르면 undefined */
+  acorns: number | undefined;
+  onFeed: () => void;
   onPick: (id: ToolId) => void;
 }
 
-/** 다람쥐 둘레의 도구 고리. 반투명한 회색 유리 조각 4개 */
-export function PetToolRing({ direction, onPick }: PetToolRingProps) {
+/** 다람쥐 둘레의 도구 고리. 반투명한 회색 유리 조각 5개 (도구 4개 + 먹이주기) */
+export function PetToolRing({ direction, acorns, onFeed, onPick }: PetToolRingProps) {
   const running = useToolsStore((s) => s.timer.endsAt !== null);
   const seconds = useTimerSeconds();
 
@@ -100,7 +106,7 @@ export function PetToolRing({ direction, onPick }: PetToolRingProps) {
         className="pointer-events-auto absolute rounded-full"
         style={{ inset: OUTER - INNER - 2 }}
       />
-      {TOOLS.map(({ id, label, icon: Icon }, i) => {
+      {ITEMS.map(({ id, label, icon: Icon }, i) => {
         const from = direction - SPAN / 2 + i * SEGMENT_DEG;
         const center = polar(from + SEGMENT_DEG / 2, (INNER + OUTER) / 2);
         const clock = id === "timer" && running ? formatClock(seconds) : null;
@@ -108,8 +114,10 @@ export function PetToolRing({ direction, onPick }: PetToolRingProps) {
           <button
             key={id}
             type="button"
-            aria-label={clock ? `${label}, ${clock} 남음` : label}
-            onClick={() => onPick(id)}
+            aria-label={
+              clock ? `${label}, ${clock} 남음` : id === "feed" && acorns !== undefined ? `${label}, 도토리 ${acorns}개 있음` : label
+            }
+            onClick={() => (id === "feed" ? onFeed() : onPick(id))}
             className="pointer-events-auto absolute inset-0 bg-[rgb(108_106_122/0.17)] text-ink backdrop-blur-[8px] transition-colors hover:bg-violet/85 hover:text-white focus-visible:bg-violet/85 focus-visible:text-white active:bg-violet-deep"
             style={{ clipPath: `path("${segmentPath(from, from + SEGMENT_DEG)}")` }}
           >
@@ -117,7 +125,7 @@ export function PetToolRing({ direction, onPick }: PetToolRingProps) {
               className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 whitespace-nowrap text-[12px] font-bold leading-tight"
               style={{ left: OUTER + center.x, top: OUTER + center.y }}
             >
-              <Icon size={19} strokeWidth={1.9} aria-hidden="true" />
+              {id === "feed" ? <AcornIcon width={20} height={20} /> : <Icon width={19} height={19} strokeWidth={1.9} aria-hidden="true" />}
               <span className={clock ? "tabular" : undefined}>{clock ?? label}</span>
             </span>
           </button>

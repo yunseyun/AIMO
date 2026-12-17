@@ -161,6 +161,26 @@ h3 {
   animation: pet-ring-in 0.24s var(--ease-aimo);
 }
 
+/* 먹이주기: 도토리가 위에서 떨어져 입에 닿으면 작아지며 사라진다 */
+@keyframes pet-feed {
+  from {
+    opacity: 1;
+    transform: translateY(-34px);
+  }
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+
+@utility animate-pet-feed {
+  animation: pet-feed 0.42s ease-in both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
