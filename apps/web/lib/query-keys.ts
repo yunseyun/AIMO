@@ -27,6 +27,7 @@ export const queryKeys = {
     week: (offset: number) => ["reviews", offset] as const,
   },
   memories: ["memories"] as const,
+  availabilityPattern: ["availability-pattern"] as const,
   proposals: {
     all: ["proposals"] as const,
     detail: (id: number) => ["proposals", id] as const,

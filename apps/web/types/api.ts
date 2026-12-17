@@ -334,6 +334,12 @@ export interface Availability {
   confirmed: boolean | null;
 }
 
+/** GET·PUT /availability-pattern. 하루 기준 분 */
+export interface AvailabilityPattern {
+  weekday_minutes: number;
+  weekend_minutes: number;
+}
+
 /* ───────── 재계획 조정안 ───────── */
 
 export type ProposalStatus = "pending" | "approved" | "rejected" | "reverted";

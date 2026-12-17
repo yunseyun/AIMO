@@ -6,7 +6,7 @@ import { btn } from "@/components/common/button-styles";
 import { DraftResult } from "@/components/chat/cards/DraftResult";
 import { useChat } from "@/hooks/useChat";
 import { useDraftCard } from "@/hooks/useDraftCard";
-import { putAvailability } from "@/lib/api/tasks";
+import { putAvailability } from "@/lib/api/availability";
 import { cn } from "@/lib/cn";
 import { formatFullDate, formatMinutes, formatMonthDay } from "@/lib/format";
 import type { GoalDraftCard as GoalDraft, GoalDraftItem, GoalDraftWeek } from "@/types/api";

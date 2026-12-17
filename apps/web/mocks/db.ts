@@ -32,6 +32,8 @@ interface MockDb {
   tasks: Task[];
   /** 주별 가용 시간. 없으면 GET /load가 "검증 불가"(null)를 돌려준다. */
   availability: Record<string, { minutes: number; source: "user" | "chat" | "last_week" | "pattern"; confirmed: boolean }>;
+  /** [실행 취소]용: 주별 마지막 변경 직전 값 */
+  availabilityUndo: Record<string, { before: MockDb["availability"][string] | undefined }>;
   events: MockProgressEvent[];
   nextEventId: number;
   /** 실패 확인용: 여기 있는 작업은 다음 실행 기록 한 번이 네트워크 오류로 실패한다. */
@@ -101,6 +103,7 @@ function seed(): MockDb {
     milestones,
     tasks,
     availability: { [week]: { minutes: 480, source: "user", confirmed: true } },
+    availabilityUndo: {},
     events: [],
     nextEventId: 1,
     failOnce: new Set(),
