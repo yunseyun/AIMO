@@ -388,6 +388,24 @@ export interface ChangeLog {
   created_at: string;
 }
 
+/** GET /proposals 항목 (전체 변경 이력). 최신 조정안이 먼저 온다 */
+export interface ProposalHistoryItem {
+  id: number;
+  status: ProposalStatus;
+  week_start: string;
+  reason: string;
+  changes: ProposalChange[];
+  created_at: string;
+  /** 승인·거절한 시각. pending이면 null. 되돌린 시각은 revert 이력의 created_at */
+  decided_at: string | null;
+  /** 승인·되돌리기 이력, 오래된 순. 승인하지 않았으면 빈 배열 */
+  logs: ChangeLog[];
+  /** changes·logs가 가리키는 작업 제목 (보관한 작업 포함) */
+  tasks: { id: number; title: string }[];
+  /** 지금 되돌릴 수 있는지. 승인 뒤 계획이 바뀌었거나 작업을 보관했으면 false */
+  can_revert: boolean;
+}
+
 /* ───────── 주간 회고 ───────── */
 
 /** GET·POST /reviews/weekly. 수치는 회고를 만든 시점으로 고정된다 */

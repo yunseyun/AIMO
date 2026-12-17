@@ -17,6 +17,19 @@ export function formatMonthDay(date: string): string {
   return `${m}월 ${d}일`;
 }
 
+const DATE_TIME = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+/** 서버 시각(UTC) → 한국 시간 "12월 17일 오후 8:15" */
+export function formatDateTime(iso: string): string {
+  return DATE_TIME.format(new Date(iso));
+}
+
 /** "2026-12-21" → "2026.12.21" (연도까지 확인해야 하는 곳) */
 export function formatFullDate(date: string): string {
   return date.replaceAll("-", ".");

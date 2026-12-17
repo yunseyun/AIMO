@@ -201,7 +201,8 @@ function AfterNote({ after }: { after: LoadFigures }) {
   return <p className={cn("mt-2 text-[12.5px]", note.tone)}>{note.text}</p>;
 }
 
-function changeLabel(change: ProposalChange, task: Task | undefined, status: ProposalStatus): string {
+/** 조정 내용 한 줄. 설정의 변경 이력에서도 쓴다 */
+export function changeLabel(change: ProposalChange, task: Task | undefined, status: ProposalStatus): string {
   switch (change.action) {
     case "postpone":
       return "다음으로 미루기";
