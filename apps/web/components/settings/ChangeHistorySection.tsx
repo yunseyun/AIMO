@@ -22,25 +22,22 @@ const STATUS: Record<ProposalStatus, { text: string; className: string }> = {
 
 /** 되돌린 시각은 revert 이력에만 있다 */
 const revertedAt = (p: ProposalHistoryItem) => p.logs.findLast((l) => l.kind === "revert")?.created_at;
-/** 이 조정안이 계획을 마지막으로 바꾼 시각 */
-const touchedAt = (p: ProposalHistoryItem) => Date.parse(revertedAt(p) ?? p.decided_at ?? p.created_at);
 
 /**
  * 변경 이력 (GET /proposals, 가이드 §4.5). 답한 조정안을 최신순으로 보여준다. 대기 중인 조정안은 채팅 카드에서 정한다.
- * [되돌리기]는 계획을 가장 마지막에 바꾼 조정안에만 둔다. 더 오래된 것은 서버가 항상 409로 막기 때문이다.
+ * [되돌리기]는 서버가 지금 되돌릴 수 있다고 한 것(can_revert)에만 둔다.
  */
 export function ChangeHistorySection() {
   const history = useQuery({
     queryKey: queryKeys.proposals.history,
     queryFn: getProposalHistory,
+    // 다른 탭에서 작업을 체크하면 can_revert가 달라지므로 화면을 열 때마다 새로 읽는다
+    staleTime: 0,
     retry: (count, err) => !isMissingApi(err) && count < 2,
   });
   const [shown, setShown] = useState(PAGE);
 
   const items = history.data?.filter((p) => p.status !== "pending") ?? [];
-  const latest = items
-    .filter((p) => p.status === "approved" || p.status === "reverted")
-    .reduce<ProposalHistoryItem | undefined>((a, b) => (a && touchedAt(a) >= touchedAt(b) ? a : b), undefined);
 
   return (
     <Section title="변경 이력" hint="AI가 제안한 계획 조정과 그 결과예요.">
@@ -58,7 +55,7 @@ export function ChangeHistorySection() {
         <>
           <ul className="divide-y divide-line">
             {items.slice(0, shown).map((p) => (
-              <HistoryRow key={p.id} item={p} revertable={p === latest && p.status === "approved"} />
+              <HistoryRow key={p.id} item={p} />
             ))}
           </ul>
           {items.length > shown ? (
@@ -78,7 +75,7 @@ function isMissingApi(err: unknown) {
   return status === 404 || status === 405;
 }
 
-function HistoryRow({ item: p, revertable }: { item: ProposalHistoryItem; revertable: boolean }) {
+function HistoryRow({ item: p }: { item: ProposalHistoryItem }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const revert = useMutation({
@@ -91,7 +88,6 @@ function HistoryRow({ item: p, revertable }: { item: ProposalHistoryItem; revert
       setAsking(false);
     },
   });
-  const blocked = (revert.error as { status?: number } | null)?.status === 409;
 
   const titles = new Map(p.tasks.map((t) => [t.id, t.title]));
   const titleOf = (id: number | null) => (id === null ? "계획" : (titles.get(id) ?? `작업 ${id}`));
@@ -132,7 +128,7 @@ function HistoryRow({ item: p, revertable }: { item: ProposalHistoryItem; revert
         <p className="mt-1.5 text-[12.5px] text-muted">{formatDateTime(reverted)}에 되돌려서 원래 계획으로 돌아갔어요</p>
       ) : null}
 
-      {revertable && !blocked ? (
+      {p.can_revert ? (
         asking ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-[13px]">바꾸기 전 계획으로 돌아갈까요?</span>

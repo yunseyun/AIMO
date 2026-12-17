@@ -94,7 +94,7 @@ export async function mockGetProposalHistory(): Promise<ProposalHistoryItem[]> {
     db.proposals
       .toSorted((a, b) => b.id - a.id)
       .slice(0, 50)
-      .map(({ id, status, week_start, reason, changes, created_at, decided_at }) => ({
+      .map(({ id, status, week_start, reason, changes, created_at, decided_at, approved_plan_version }) => ({
         id,
         status,
         week_start,
@@ -104,6 +104,7 @@ export async function mockGetProposalHistory(): Promise<ProposalHistoryItem[]> {
         decided_at,
         logs: db.changeLogs.filter((l) => l.proposal_id === id),
         tasks: [...new Set(changes.map((c) => c.task_id))].map((taskId) => ({ id: taskId, title: findTask(taskId).title })),
+        can_revert: status === "approved" && approved_plan_version === db.planVersion,
       })),
   );
 }

@@ -402,6 +402,8 @@ export interface ProposalHistoryItem {
   logs: ChangeLog[];
   /** changes·logs가 가리키는 작업 제목 (보관한 작업 포함) */
   tasks: { id: number; title: string }[];
+  /** 지금 되돌릴 수 있는지. 승인 뒤 계획이 바뀌었거나 작업을 보관했으면 false */
+  can_revert: boolean;
 }
 
 /* ───────── 주간 회고 ───────── */

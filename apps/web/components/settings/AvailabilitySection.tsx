@@ -100,7 +100,11 @@ function ThisWeekForm({ load }: { load: Load }) {
       if (action === "undo") return undoAvailability(week);
       return putAvailability({ week_start: week, available_minutes: action.minutes, source: "user" });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.load.all }),
+    onSettled: () => {
+      // 가용 시간이 바뀌면 승인한 조정안을 되돌릴 수 없게 된다 → 변경 이력도 다시 읽는다
+      void queryClient.invalidateQueries({ queryKey: queryKeys.proposals.history });
+      return queryClient.invalidateQueries({ queryKey: queryKeys.load.all });
+    },
   });
 
   const submit = (e: FormEvent) => {
