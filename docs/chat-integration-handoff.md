@@ -2,8 +2,8 @@
 
 ## 활성화와 적용 순서
 
-- 기존 개별 `ENABLE_GOAL_CHAT`, `ENABLE_SEMESTER_ONBOARDING`, `ENABLE_TASK_CHAT`, `ENABLE_REPLAN_CHAT`, `ENABLE_ONBOARDING_FOLLOWUP`, `ENABLE_MEMORY_CHAT`의 기본값은 false다.
-- `ENABLE_INTEGRATED_CHAT=true`는 여섯 설정을 한꺼번에 true로 만든다. 개별 값을 false로 명시해도 통합 옵션이 우선한다. 기본값은 false이며 기존 동작은 변경하지 않는다.
+- 기존 개별 `ENABLE_GOAL_CHAT`, `ENABLE_SEMESTER_ONBOARDING`, `ENABLE_TASK_CHAT`, `ENABLE_REPLAN_CHAT`, `ENABLE_ONBOARDING_FOLLOWUP`, `ENABLE_MEMORY_CHAT`, `ENABLE_REVIEW_CHAT`의 기본값은 false다.
+- `ENABLE_INTEGRATED_CHAT=true`는 일곱 설정을 한꺼번에 true로 만든다. 개별 값을 false로 명시해도 통합 옵션이 우선한다. 기본값은 false이며 기존 동작은 변경하지 않는다.
 - 신규 통합 테스트는 격리된 테스트 DB와 설정 오버라이드로 동작한다. 테스트 실행 전에 `.env`를 바꾸지 않는다. 운영 DB/실제 사용자 계정에 적용하지 않는다.
 - 통합 기능은 이전 2-3, 2-9a의 DB 마이그레이션을 요구한다. B1과 현재 Alembic head, RLS 및 배포 순서를 협의한 뒤 적용한다. 이번 패치 자체는 신규 마이그레이션이 없다.
 - Mock은 명시된 필드 입력용이다. Real의 실제 Baze 모델/API 호출, 비용, 응답 품질 및 예외는 별도 테스트가 필요하다.
@@ -78,3 +78,9 @@ PR 준비: 작업을 별도 브랜치에 정리하고 `git status --short`, `git
 - 통합 옵션이 기억 채팅 경로도 켠다. 기억 CRUD API와 스키마는 유지한다. 저장된 지원 형식의 활성 기억은 Planner/Adjuster의 최신 추천 입력에 반영한다.
 - `memory_panel`은 기존 설정의 기억 관리 컴포넌트를 재사용한다. 채팅 전용 턴은 일반 LLM의 최근 대화 이력에서 제외한다.
 - 테스트: `python -m pytest tests/agents/test_learner.py tests/test_memory_chat.py tests/test_memories_api.py -v` 후 전체 pytest 및 mock smoke. 실제 LLM의 개인화 품질과 운영 DB·웹 연동은 별도 검증한다.
+
+## B2-08 — Reflector 추가 연동
+
+- 통합 옵션은 기억과 회고 채팅 경로까지 켠다. 기존 회고 생성 API 역시 같은 옵트인 Reflector 경로를 사용한다. GET 및 DB 스키마는 그대로다.
+- LLM은 근거·다음 행동 후보 ID만 추천하고 서버가 문장을 조합한다. 오류는 근거 기반 기본 문장으로 대체한다. 실제 기록과 보상은 B1 서비스가 관리한다.
+- `python -m pytest tests/agents/test_reflector.py tests/test_reflector_chat.py tests/test_reviews_api.py tests/test_semester_review_api.py -v` 후 전체 pytest, mock smoke 및 프론트 타입/빌드 검증. Real 추천 품질과 운영 환경은 별도 검증.

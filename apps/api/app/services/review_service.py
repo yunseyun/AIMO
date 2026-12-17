@@ -70,18 +70,25 @@ async def create_weekly_review(db: AsyncSession, user_id: str, week_start: date)
     _check_monday(week_start)
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        existing = await review_repository.get_by_week(db, user_id, week_start)
-        if existing is not None:
-            return _out(existing), False
+        return await create_weekly_review_locked(db, user_id, week_start)
+
+
+async def create_weekly_review_locked(db, user_id, week_start, *, metrics=None, references=None, narrative=None):
+    """Caller owns transaction and user lock. Existing snapshot/reward contract is unchanged."""
+    _check_monday(week_start)
+    existing = await review_repository.get_by_week(db, user_id, week_start)
+    if existing is not None:
+        return _out(existing), False
+    if metrics is None or references is None:
         rows = await review_repository.list_week_events(db, user_id, week_start, week_start + timedelta(days=6))
         metrics, references = compute_metrics(list(rows))
-        review = WeeklyReview(
-            user_id=user_id, week_start=week_start, metrics=metrics.model_dump(), references=references,
-            narrative=None if references else NO_RECORDS,
-        )
-        await review_repository.add(db, review)
-        await reward_service.grant_achievement(db, user_id, "weekly_review", review.id)
-        return _out(review), True
+    review = WeeklyReview(
+        user_id=user_id, week_start=week_start, metrics=metrics.model_dump(), references=references,
+        narrative=narrative if narrative is not None else (None if references else NO_RECORDS),
+    )
+    await review_repository.add(db, review)
+    await reward_service.grant_achievement(db, user_id, "weekly_review", review.id)
+    return _out(review), True
 
 
 async def get_weekly_review(db: AsyncSession, user_id: str, week_start: date) -> ReviewOut:
@@ -96,12 +103,17 @@ async def get_weekly_review(db: AsyncSession, user_id: str, week_start: date) ->
 async def set_narrative(db: AsyncSession, user_id: str, review_id: int, data: NarrativeIn) -> ReviewOut:
     """B2용. metrics·references를 근거로 쓴 회고 문장을 저장한다. 수치는 바꾸지 않는다."""
     async with db.begin():
-        review = await review_repository.get(db, user_id, review_id)
-        if review is None:
-            raise NotFoundError(REVIEW_NOT_FOUND)
-        review.narrative = data.narrative
-        await db.flush()
-        return _out(review)
+        await user_repository.lock_user(db, user_id)
+        return await set_narrative_locked(db, user_id, review_id, data)
+
+
+async def set_narrative_locked(db, user_id, review_id, data):
+    review = await review_repository.get(db, user_id, review_id)
+    if review is None:
+        raise NotFoundError(REVIEW_NOT_FOUND)
+    review.narrative = data.narrative
+    await db.flush()
+    return _out(review)
 
 
 def _monday(d: date) -> date:

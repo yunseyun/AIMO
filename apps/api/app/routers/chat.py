@@ -101,6 +101,19 @@ async def chat(
         return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                             content=saved.content, ui_blocks=saved.ui_blocks)
 
+    if settings.enable_review_chat and not onboarding_field:
+        from app.agents.reflector import parse_review_turn
+        today = today_kst()
+        review_intent = parse_review_turn(data.message, today)
+        if review_intent is not None:
+            try:
+                saved = await conversation_service.review_chat_turn(db, user_id, conversation_id,
+                    user_content=data.message, intent=review_intent, today=today, settings=settings)
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="회고 저장 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
+
     if settings.enable_memory_chat and not onboarding_field:
         from app.agents.learner import parse_memory_turn
         memory_intent = parse_memory_turn(data.message)
@@ -256,7 +269,8 @@ async def chat(
         )
 
         from app.agents.learner import without_memory_turns
-        previous_messages = without_memory_turns(previous_messages)
+        from app.agents.reflector import without_review_turns
+        previous_messages = without_memory_turns(without_review_turns(previous_messages))
         history = [
             {
                 "role": msg.role,

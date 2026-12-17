@@ -4,7 +4,7 @@ from pydantic import ValidationError
 import pytest
 
 FLAGS = ("enable_goal_chat", "enable_semester_onboarding", "enable_task_chat",
-         "enable_replan_chat", "enable_onboarding_followup", "enable_memory_chat")
+         "enable_replan_chat", "enable_onboarding_followup", "enable_memory_chat", "enable_review_chat")
 
 
 def test_integrated_opt_in_enables_all_flags(monkeypatch):

@@ -1,9 +1,9 @@
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
 import { btn } from "@/components/common/button-styles";
 import { GoalDraftCard } from "@/components/chat/cards/GoalDraftCard";
 import { GoalLinkCard } from "@/components/chat/cards/GoalLinkCard";
+import { ReviewChatCard } from "@/components/chat/cards/ReviewChatCard";
 import { ReplanCard } from "@/components/chat/cards/ReplanCard";
 import { SemesterCard } from "@/components/chat/cards/SemesterCard";
 import { TaskCard } from "@/components/chat/cards/TaskCard";
@@ -72,12 +72,7 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
               </details>
             );
           case "review_panel":
-            return (
-              <Link key={key} href="/review" className={`${btn.outline} self-start`}>
-                회고 화면 보기
-                <ChevronRight size={15} aria-hidden="true" />
-              </Link>
-            );
+            return <ReviewChatCard key={key} week={block.ref.week_start} onAsk={onAsk} chatBusy={chatBusy} />;
           default:
             return <PendingCard key={key} block={block} />;
         }

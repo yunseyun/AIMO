@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     # 명시적 재계획 요청 및 카드 생성 실험 경로.
     enable_replan_chat: bool = False
     enable_memory_chat: bool = False
+    enable_review_chat: bool = False
     # 후속 질문 원장 마이그레이션 및 프론트 연동 후 활성화한다.
     enable_onboarding_followup: bool = False
 
@@ -46,6 +47,7 @@ class Settings(BaseSettings):
             self.enable_task_chat = True
             self.enable_replan_chat = True
             self.enable_memory_chat = True
+            self.enable_review_chat = True
             self.enable_onboarding_followup = True
         return self
 
