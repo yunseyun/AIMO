@@ -213,6 +213,14 @@ async def list_logs(db: AsyncSession, user_id: str, proposal_id: int) -> list[Ch
         return [ChangeLogOut.model_validate(log) for log in await proposal_repository.list_logs(db, p.id)]
 
 
+def _can_revert(p: ChangeProposal, plan_version: int | None, logs: list[ChangeLogOut],
+                info: dict[int, tuple[str, bool]]) -> bool:
+    """revert()가 성공할 조건과 같다: 승인 상태, 승인 직후 계획 버전 그대로, 바꾼 작업 중 보관한 것 없음."""
+    if p.status != "approved" or p.approved_plan_version is None or p.approved_plan_version != plan_version:
+        return False
+    return not any(info.get(log.task_id, ("", False))[1] for log in logs if log.kind == "apply")
+
+
 async def list_proposals(
     db: AsyncSession, user_id: str, *, status: str | None = None, limit: int = 50
 ) -> list[ProposalHistoryItem]:
@@ -222,7 +230,8 @@ async def list_proposals(
         logs = await proposal_repository.list_logs_for(db, [p.id for p in proposals])
         task_ids = {c["task_id"] for p in proposals for c in p.changes if c.get("task_id") is not None}
         task_ids |= {log.task_id for log in logs if log.task_id is not None}
-        titles = await proposal_repository.task_titles(db, user_id, task_ids)
+        info = await proposal_repository.task_info(db, user_id, task_ids)
+        plan_version = await user_repository.get_plan_version(db, user_id) if proposals else None
 
     logs_by: dict[int, list[ChangeLogOut]] = {}
     for log in logs:
@@ -234,6 +243,7 @@ async def list_proposals(
         items.append(ProposalHistoryItem(
             id=p.id, status=p.status, week_start=p.week_start, reason=p.reason, changes=p.changes,
             created_at=p.created_at, decided_at=p.decided_at, logs=logs_by.get(p.id, []),
-            tasks=[TaskTitle(id=i, title=titles[i]) for i in ids if i in titles],
+            tasks=[TaskTitle(id=i, title=info[i][0]) for i in ids if i in info],
+            can_revert=_can_revert(p, plan_version, logs_by.get(p.id, []), info),
         ))
     return items

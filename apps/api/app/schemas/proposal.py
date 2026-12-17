@@ -98,3 +98,4 @@ class ProposalHistoryItem(BaseModel):
     decided_at: UtcDatetime | None  # 승인·거절 시각. pending이면 null. 되돌린 시각은 revert 이력의 created_at
     logs: list[ChangeLogOut]  # 승인(apply)·되돌리기(revert) 이력, 오래된 순
     tasks: list[TaskTitle]  # changes·logs가 가리키는 작업의 제목 (보관한 작업 포함)
+    can_revert: bool  # 지금 POST /proposals/{id}/revert가 성공하는지. approved이고 승인 후 계획이 그대로이며 바꾼 작업을 보관하지 않았을 때만 true
