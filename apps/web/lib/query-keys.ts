@@ -21,6 +21,13 @@ export const queryKeys = {
     roadmap: (goalId: number) => ["tasks", "roadmap", goalId] as const,
   },
   rewards: ["rewards"] as const,
+  reviews: {
+    all: ["reviews"] as const,
+    /** 0 = 이번 주, -1 = 지난주 */
+    week: (offset: number) => ["reviews", offset] as const,
+  },
+  memories: ["memories"] as const,
+  availabilityPattern: ["availability-pattern"] as const,
   proposals: {
     all: ["proposals"] as const,
     detail: (id: number) => ["proposals", id] as const,

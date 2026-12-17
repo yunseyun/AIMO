@@ -297,6 +297,7 @@ export async function mockGetLoad(weekStart?: string): Promise<Load> {
  */
 export function recordAvailability(week: string, minutes: number, source: "user" | "chat") {
   const db = mockDb();
+  db.availabilityUndo[week] = { before: db.availability[week] };
   db.availability[week] = { minutes, source, confirmed: true };
   db.planVersion++;
 }

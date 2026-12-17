@@ -275,8 +275,8 @@ function pickReply(message: string): MockReply {
   }
   if (/회고/.test(text)) {
     return {
-      content: "이번 주 기록을 바탕으로 회고를 정리했어요.",
-      ui_blocks: [{ type: "review_panel", ref: { week_start: "2026-11-23" } }],
+      content: "이번 주를 함께 돌아봐요. 회고 화면에서 기록을 보고, 가장 기억에 남는 일이나 막혔던 점을 편하게 말해 주세요.",
+      ui_blocks: [{ type: "review_panel", ref: { week_start: mockDb().weekStart } }],
       mascot: { state: "review" },
     };
   }

@@ -20,6 +20,7 @@ interface ChatPanelProps {
 /** 항상 떠 있는 AI 대화 영역 (architecture.md `ChatPanel`, 가이드 §4.1) */
 export function ChatPanel({ view }: ChatPanelProps) {
   const railOpen = useUiStore((s) => s.railOpen);
+  const showPet = useUiStore((s) => s.showPet);
   const setRailOpen = useUiStore((s) => s.setRailOpen);
   const isPanel = view !== "chat";
 
@@ -48,11 +49,15 @@ export function ChatPanel({ view }: ChatPanelProps) {
         {isPanel ? (
           <span className="flex-none rounded-full bg-lav-soft px-2.5 py-0.5 text-[12px] text-violet-deep">대화 유지</span>
         ) : null}
-        <PetLane
-          className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch"
-          activityKey={`${liveCount}:${draft}`}
-          thinking={isWaiting}
-        />
+        {showPet ? (
+          <PetLane
+            className="-my-3 ml-2 min-w-[80px] flex-1 self-stretch"
+            activityKey={`${liveCount}:${draft}`}
+            thinking={isWaiting}
+          />
+        ) : (
+          <span className="flex-1" />
+        )}
         {!isPanel && !railOpen ? (
           <button
             type="button"

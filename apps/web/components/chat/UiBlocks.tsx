@@ -1,4 +1,6 @@
 import { useState } from "react";
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { btn } from "@/components/common/button-styles";
 import { GoalDraftCard } from "@/components/chat/cards/GoalDraftCard";
 import { GoalLinkCard } from "@/components/chat/cards/GoalLinkCard";
@@ -59,6 +61,13 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
             return block.ref.status === "pending" ? <GoalDraftCard key={key} data={block.ref} /> : null;
           case "roadmap":
             return <GoalLinkCard key={key} goalId={block.ref.goal_id} />;
+          case "review_panel":
+            return (
+              <Link key={key} href="/review" className={`${btn.outline} self-start`}>
+                회고 화면 보기
+                <ChevronRight size={15} aria-hidden="true" />
+              </Link>
+            );
           default:
             return <PendingCard key={key} block={block} />;
         }

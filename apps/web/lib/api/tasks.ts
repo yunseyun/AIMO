@@ -10,10 +10,9 @@ import {
   mockGetTasks,
   mockUpdateGoal,
   mockPostProgress,
-  mockPutAvailability,
   mockUndoProgress,
 } from "@/mocks/tasks";
-import type { Availability, AvailabilityRequest, Goal, GoalUpdate, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
+import type { Goal, GoalUpdate, Load, Roadmap, ProgressEvent, ProgressRequest, ProgressResponse, Rewards, RewardsOut, Task, TaskQuery } from "@/types/api";
 
 /** GET /goals — 내 목표 목록 */
 export function getGoals(): Promise<Goal[]> {
@@ -75,12 +74,6 @@ export function undoProgress(id: number, eventId: number): Promise<ProgressRespo
 export function getLoad(weekStart?: string): Promise<Load> {
   if (USE_MOCK) return mockGetLoad(weekStart);
   return apiFetch<Load>(`/load${weekStart ? `?week_start=${weekStart}` : ""}`);
-}
-
-/** PUT /availability — 그 주의 가용 시간 저장 (사용자가 말한 사실이라 승인 없이 바로 기록) */
-export function putAvailability(req: AvailabilityRequest): Promise<Availability> {
-  if (USE_MOCK) return mockPutAvailability(req);
-  return apiFetch<Availability>("/availability", { method: "PUT", body: JSON.stringify(req) });
 }
 
 /**
