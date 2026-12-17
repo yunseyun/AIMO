@@ -101,8 +101,13 @@ async def chat(
         return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                             content=saved.content, ui_blocks=saved.ui_blocks)
 
-    if settings.enable_review_chat and not onboarding_field:
-        from app.agents.reflector import parse_review_turn
+    # Only a reply to a server-issued onboarding availability question can resume planning.
+    resumed = None
+    if followup_enabled and settings.enable_goal_chat and not onboarding_field:
+        resumed = await conversation_service.accept_onboarding_availability(db,user_id,conversation_id,data.message,today_kst())
+
+    if settings.enable_review_chat and not onboarding_field and resumed is None:
+        from app.agents.reflector import parse_review_turn, semester_report_target
         today = today_kst()
         review_intent = parse_review_turn(data.message, today)
         if review_intent is not None:
@@ -114,7 +119,12 @@ async def chat(
             return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                                 content=saved.content, ui_blocks=saved.ui_blocks)
 
-    if settings.enable_memory_chat and not onboarding_field:
+        semester_target = semester_report_target(data.message)
+        if semester_target is not None:
+            saved = await conversation_service.semester_report_chat_turn(db,user_id,conversation_id,user_content=data.message,target=semester_target)
+            return ChatResponse(conversation_id=saved.conversation_id,message_id=saved.id,content=saved.content,ui_blocks=saved.ui_blocks)
+
+    if settings.enable_memory_chat and not onboarding_field and resumed is None:
         from app.agents.learner import parse_memory_turn
         memory_intent = parse_memory_turn(data.message)
         if memory_intent is not None:
@@ -126,7 +136,7 @@ async def chat(
             return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                                 content=saved.content, ui_blocks=saved.ui_blocks)
 
-    if followup_enabled and not onboarding_field:
+    if followup_enabled and not onboarding_field and resumed is None:
         from app.agents.goal_followup import goal_completion_target, is_semester_review
         target = goal_completion_target(data.message)
         review = is_semester_review(data.message)
@@ -145,7 +155,7 @@ async def chat(
 
     # S-03의 명시적 실행 기록 + 가용 시간 복합 발화는 두 사실을 함께 기록하고
     # 최신 부하를 기준으로 조정안만 생성한다. 두 기능이 모두 켜져 있어야 한다.
-    if settings.enable_task_chat and settings.enable_replan_chat and not onboarding_field:
+    if settings.enable_task_chat and settings.enable_replan_chat and not onboarding_field and resumed is None:
         from app.agents.task_chat import parse_progress_availability
         today = today_kst()
         compound = parse_progress_availability(data.message, today)
@@ -162,7 +172,7 @@ async def chat(
                                 content=saved.content, ui_blocks=saved.ui_blocks)
 
     # 재계획 요청은 미루기 작업 보고 및 목표 라우팅보다 먼저 처리한다.
-    if settings.enable_replan_chat and not onboarding_field:
+    if settings.enable_replan_chat and not onboarding_field and resumed is None:
         from app.agents.replan_chat import ClarifyIntent, parse_replan_turn, proposal_decision
         decision = proposal_decision(data.message)
         if decision is not None and conversation_id is not None:
@@ -207,10 +217,12 @@ async def chat(
                                 content=saved.content, ui_blocks=saved.ui_blocks)
 
     # 명시적 작업 보고는 LLM의 자유 텍스트 쓰기 도구가 아닌 서버의 제한된 경로로 처리한다.
-    if settings.enable_task_chat and not onboarding_field:
+    if settings.enable_task_chat and not onboarding_field and resumed is None:
         from app.agents.task_chat import parse_task_turn, needs_progress_clarification, TaskClarification
         today = today_kst()
-        intent = parse_task_turn(data.message, today)
+        bare_missed = bool(re.fullmatch(r'못\s*했어(?:요)?[.!。 ]*',data.message.strip()))
+        # A bare report has no target; never bind it to a previous task card.
+        intent = TaskClarification() if bare_missed else parse_task_turn(data.message, today)
         if intent is None and needs_progress_clarification(data.message):
             suggestion = None
             if settings.ai_mode.strip().lower() == 'real':
@@ -257,6 +269,10 @@ async def chat(
             # 손상되거나 지원하지 않는 상태를 조용히 초기화하지 않는다.
             raise HTTPException(status_code=500, detail="대화 상태를 복원할 수 없습니다.") from None
 
+    if resumed is not None and state_version != resumed[0]:
+        from app.errors import ConflictError
+        raise ConflictError('가용 시간은 기록했지만 대화가 변경됐어요. 계획을 다시 생성해 주세요.')
+
     if conversation_id is not None:
 
         previous_messages = (
@@ -292,18 +308,21 @@ async def chat(
         if followup_enabled:
             from app.agents.goal_state import GoalConversationContext
             sid = current.id if current else None
+            if resumed is not None and sid != state.goal_semester_id:
+                from app.errors import ConflictError
+                raise ConflictError('가용 시간은 기록했지만 학기가 변경됐어요. 최신 학기를 확인해 주세요.')
             if sid is None or state.goal_semester_id not in (None, sid) or (
                 state.goal_semester_id is None and bool(state.goal_context.state.candidates) and state.goal_draft is None
             ) or (
                 state.goal_draft is not None and state.goal_draft.snapshot.semester_id != sid
             ):
-                state = state.model_copy(update={"goal_context": GoalConversationContext(), "goal_draft": None})
+                state = state.model_copy(update={"goal_context": GoalConversationContext(), "goal_draft": None, "onboarding_availability_week": None})
             state = state.model_copy(update={"goal_semester_id": sid})
             if current is not None:
                 state = state.model_copy(update={"semester_collection": None})
     availability = (explicit_availability(data.message, today_kst())
                     if settings.enable_goal_chat and settings.enable_semester_onboarding and not collecting else None)
-    if availability is not None:
+    if availability is not None and resumed is None:
         week, minutes = availability
         # 명시된 사실은 계획 승인과 분리한다. 기존 B1 서비스가 기록·버전을 갱신한다.
         await planning_service.set_availability(db, user_id, week, minutes, "chat")
@@ -337,15 +356,38 @@ async def chat(
             inputs = planning_input(snapshot) if snapshot else None
             # 목표 해석의 날짜는 실제 오늘, Planner의 날짜는 미래 학기 시작일 이상.
             # 확정 전 초안이 새 학기/변경된 맥락에서 오래되었으면 재검토가 필요하다.
-            response, goal_context = await run_goal_chat_turn(
-                agent, data.message, user_id=user_id, context=state.goal_context,
-                reference_date=today, planning_input=inputs,
-                pending_plan_stale=(state.goal_draft is not None and state.goal_draft.snapshot != snapshot),
-            )
+            from app.agents.onboarding_feedback import contextual_goal_turn, ready, plan_retry, missing_week, availability_question
+            if followup_enabled and current is not None:
+                agent.goal_service.semester_context = {'name':current.name,'start_date':current.start_date.isoformat(),'end_date':current.end_date.isoformat()}
+            direct = contextual_goal_turn(data.message,state.goal_context,current,today) if followup_enabled else None
+            explaining = bool(re.fullmatch(r'(?:뭘\s*확인해|무슨\s*정보가\s*부족해)[.!?。？ ]*',data.message.strip()))
+            if followup_enabled and ready(state.goal_context) and explaining and missing_week(snapshot) is None:
+                direct = (MessageResponse(content='목표·완료 기준·기한과 필요한 주차의 가용 시간은 확인했어요. 계획 생성에 실패했다면 목표는 유지한 채 계획 다시 생성이라고 요청해 주세요.'),state.goal_context)
+            elif followup_enabled and (resumed is not None or (ready(state.goal_context) and plan_retry(data.message))):
+                direct = (MessageResponse(content='목표 정보를 유지했어요.'),state.goal_context.model_copy(update={'draft_presented':True,'pending_plan':None}))
+            if direct is not None:
+                response, goal_context = direct
+            else:
+                response, goal_context = await run_goal_chat_turn(
+                    agent, data.message, user_id=user_id, context=state.goal_context,
+                    reference_date=today, planning_input=inputs,
+                    pending_plan_stale=(state.goal_draft is not None and state.goal_draft.snapshot != snapshot),
+                )
             if isinstance(response, MessageResponse):
                 try:
                     draft = None
-                    if snapshot and goal_context.draft_presented:
+                    waiting_week = None
+                    missing = missing_week(snapshot) if followup_enabled and goal_context.draft_presented else None
+                    prefix = (resumed[1]+' ' if resumed else '') + (response.content+' ' if direct is not None and response.content.startswith('목표 기한을') else '')
+                    past = [c for c in goal_context.state.candidates if c.deadline is not None and snapshot and c.deadline < snapshot.reference_date] if followup_enabled and goal_context.draft_presented else []
+                    if past:
+                        response = MessageResponse(content='계획 시작일 '+str(snapshot.reference_date)+'보다 이른 기한이 있어요: '+', '.join(f'{c.title} ({c.deadline})' for c in past)+'. 목표 번호 또는 제목과 새 기한을 알려주세요. 목표 정보는 유지했고 아직 저장하지 않았어요.')
+                        goal_context = goal_context.model_copy(update={'pending_plan':None,'draft_presented':False})
+                    elif missing is not None:
+                        waiting_week = missing.week_start
+                        response = MessageResponse(content=availability_question(missing)+' '+prefix)
+                        goal_context = goal_context.model_copy(update={'pending_plan':None,'draft_presented':False})
+                    elif snapshot and goal_context.draft_presented:
                         # 목표 정보가 완성된 턴에서 계획 초안까지 자동 생성한다.
                         coach_context = goal_context
                         planner_response, planner_context = await run_sync_agent(agent._run_planner_turn,
@@ -374,10 +416,15 @@ async def chat(
                                 content = ("목표와 계획 초안을 정리했어요. 확인해 주세요." if block.ref["confirmable"]
                                            else "목표와 계획 초안이에요. 확정하기 전에 확인이 필요해요. "
                                                 + " ".join(block.ref["confirmation_requirements"]))
+                                if not any(g['tasks'] for g in block.ref['goals']):
+                                    content += ' 이번 계획에 새 주간 작업이 배정되지 않았어요. 주차별 가용 시간과 작업 배정을 카드에서 확인해 주세요.'
                                 if any(w["load_status"] == "using_buffer" for w in block.ref["weekly_load"]):
                                     content += " 일부 주차는 여유 시간을 사용해요."
                                 response = MessageResponse(content=content, ui_blocks=[block])
-                        next_state = state.model_copy(update={"goal_context": goal_context, "goal_draft": draft}).to_storage()
+                        if waiting_week is None and prefix and not response.content.startswith(prefix.strip()):
+                            response = response.model_copy(update={'content':prefix+response.content})
+                        next_state = state.model_copy(update={"goal_context": goal_context, "goal_draft": draft,
+                            "onboarding_availability_week": waiting_week}).to_storage()
                 except (ValidationError, TypeError, ValueError, KeyError):
                     raise HTTPException(status_code=502, detail="목표·계획 초안을 구성할 수 없습니다. 다시 시도해 주세요.") from None
         else:

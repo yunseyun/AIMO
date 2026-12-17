@@ -78,3 +78,14 @@ Real은 복수 목표 후보 수/영어·포트폴리오 의미/없는 기한·�
 - 임시 SQLite Alembic head 적용 및 실패 보고서 생성 확인. aiosqlite·openai 미설치로 실제 비동기 통합 시나리오는 실행되지 않음. 추가 설치도 불가.
 - 실제 LLM 호출 0회. Real 성능/비용/응답 시간은 측정되지 않음.
 - 새 API 통합 테스트, 전체 pytest, 반복 Mock/Real, 브라우저/운영 E2E 검증이 남음. QA-03 전체 완료로 표시하지 않는다.
+
+## 통합 피드백 회귀 평가 추가
+
+기존 QA 시나리오와 별개인 가상 사용자로 미래 학기, 연도 없는 기간, 학기 종료 상대 기한, 다음 주/다다음 주 가용 시간 수집, 카드 확정 전 미저장, 빠른 버튼, 기억 조회, 주간 narrative, 학기 회고 및 추가 보상 방지를 검증한다. 기존 `--qa` 옵션을 사용하는 반복 평가에 포함된다. 기존 QA 통과 수와 호출량을 새 결과로 간주하지 않는다.
+
+```bash
+python scripts/evaluate_ai.py --mode mock --repeat 2
+python scripts/evaluate_ai.py --mode real --repeat 1 --max-total-calls 40 --show-dialogue
+```
+
+Real은 비용/사용 한도를 소모할 수 있다. 이 수정본은 작성 환경에서 순수 단위·회귀 테스트 154개 통과(1 skip, 1 deselected), 동기 SQLite 어댑터를 통한 직접 Mock 채팅 라우터 검증을 완료했다. 비동기 DB/API, 확장 반복 평가, 실제 모델 및 전체 프론트 빌드는 로컬 재검증 대상이다.

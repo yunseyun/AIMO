@@ -85,7 +85,7 @@ export function SemesterReport() {
 
       <button
         type="button"
-        onClick={() => chat.ask(`${semester.name} 회고하기`)}
+        onClick={() => chat.ask(`학기 #${semester.id} 회고하기`)}
         disabled={chat.disabled}
         className={cn(btn.outline, "w-full py-2.5")}
       >
@@ -126,7 +126,7 @@ function Report({ report, countedUntil }: { report: SemesterReview; countedUntil
       </Item>
 
       <Item n={4} title="나에게 맞는 방식">
-        <p className="mb-2 text-[12.5px] text-muted">AI가 기록에서 찾은 패턴 · 지금 기준</p>
+        <p className="mb-2 text-[12.5px] text-muted">사용자가 알려 준 선호와 기록에서 추론한 패턴 · 지금 기준</p>
         <Patterns />
       </Item>
     </ol>

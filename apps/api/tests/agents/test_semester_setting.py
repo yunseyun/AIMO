@@ -22,12 +22,19 @@ def test_collect_across_turns_and_render_card():
                         "name": "2026 겨울방학", "start_date": "2026-12-21", "end_date": "2027-02-28"}
 
 
-def test_missing_year_and_hallucinated_dates_not_accepted():
+def test_complete_yearless_range_is_inferred_and_reviewed():
+    llm = Mock()
+    response, state = turn("겨울방학 12월 21일부터 2월 28일까지", llm=llm)
+    assert state.name == "겨울방학" and state.start_date == date(2026,12,21) and state.end_date == date(2027,2,28)
+    assert response.ui_blocks[0].ref['status']=='pending' and '연도가 맞는지' in response.content
+    llm.generate.assert_not_called()
+
+
+def test_single_yearless_date_and_hallucinated_dates_not_accepted():
     llm = Mock()
     llm.generate.return_value = '{"name":"겨울방학","start_date":"2026-12-21","end_date":"2027-02-28"}'
-    response, state = turn("겨울방학 12월 21일부터 2월 28일까지", llm=llm)
-    assert state.name == "겨울방학" and state.start_date is None and state.end_date is None
-    assert not response.ui_blocks
+    response,state=turn('겨울방학 12월 21일부터',llm=llm)
+    assert state.start_date is None and state.end_date is None and not response.ui_blocks
 
 
 def test_invalid_range_and_expired_period_not_card():

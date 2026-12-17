@@ -237,3 +237,31 @@ def without_review_turns(messages):
         return msg.role == 'assistant' and any(b.get('type') == 'review_panel' for b in msg.ui_blocks)
     return [m for i,m in enumerate(messages) if not is_review(m) and not (
         m.role == 'user' and i+1 < len(messages) and is_review(messages[i+1]))]
+
+
+def semester_report_target(message):
+    text = ' '.join(message.strip().rstrip('.!。？? ').split())
+    if any(c in message for c in '\n\r;；"“”'):
+        return None
+    # Weekly and onboarding routes take priority. Only the exact name or explicit ID is looked up.
+    m = re.fullmatch(r'학기\s*#([1-9]\d{0,17})\s*회고하기', text)
+    if m:
+        return '#'+m[1]
+    m = re.fullmatch(r'(.{1,100})\s+회고하기',text)
+    if m and not re.search(r'말고|아니|친구가|만약|그리고|하지 마|라고',m[1]):
+        return m[1]
+    return None
+
+
+def render_semester_report(report):
+    s,m=report.semester,report.metrics
+    intro=f'「{s.name}」 학기 회고 ({s.start_date}~{s.end_date})'
+    if report.counted_until is None:
+        return intro+'\n아직 학기가 시작하지 않았어요. 학기 시작 후 실제 수행 기록을 바탕으로 돌아볼 수 있어요.'
+    return (intro+f'\n{report.counted_until}까지의 실행 기록 기준이에요.\n'
+        f'목표 달성 확인 {report.goals.completed}/{report.goals.total}개, 마일스톤 달성 확인 {report.milestones.completed}/{report.milestones.total}개 (현재 상태).\n'
+        f'작업 완료 {m.completed_task_count}개, 부분 진행 {m.partial_task_count}개, 미룸 {m.postponed_task_count}개, 건너뜀 {m.skipped_task_count}개.\n'
+        f'완료 작업 예상 시간 합계 {m.completed_est_minutes}분 (실제 시간은 아님).\n'
+        '학기 내 작업별 최신 기록을 집계했어요. 기록이 없다고 아무것도 하지 않았다는 뜻은 아니에요. '
+        '남은 목표의 완료 기준과 가용 시간을 확인하고 다음 행동 하나를 정해 볼까요? '
+        '이 회고는 조회 시점의 집계이며 별도 저장이나 보상 지급은 하지 않아요.')

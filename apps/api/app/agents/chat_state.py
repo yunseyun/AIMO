@@ -3,6 +3,7 @@
 확정 가능한 OnboardingDraft의 원본 저장소와는 별도다.
 """
 import json
+from datetime import date
 from typing import Literal
 
 from pydantic import Field
@@ -19,6 +20,7 @@ class ChatAgentState(AgentBaseModel):
 
     goal_draft: GoalOnboardingDraft | None = None
     goal_semester_id: int | None = None
+    onboarding_availability_week: date | None = None
     followup_start_requests: dict[str, int] = Field(default_factory=dict)
     goal_confirmations: dict[str, int] = Field(default_factory=dict)
 
