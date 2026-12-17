@@ -5,9 +5,11 @@ import { formatClock, useTimerSeconds } from "@/hooks/useTimerSeconds";
 import { useToolsStore, type ToolId } from "@/stores/tools-store";
 
 const INNER = 48;
-const OUTER = 106;
+const OUTER = 110;
 const SEGMENT_DEG = 58;
-const GAP_DEG = 2.4;
+/** 조각 사이 간격과 안쪽·바깥쪽 모서리 둥글기 (px) */
+const GAP = 5;
+const CORNER: Record<number, number> = { [INNER]: 7, [OUTER]: 14 };
 const SPAN = SEGMENT_DEG * TOOLS.length;
 /** 발끝에서 고리 중심까지의 높이 (다람쥐 몸 가운데) */
 const CENTER_UP = 24;
@@ -41,13 +43,37 @@ export function ringDirection(footX: number, footY: number): number {
   return 0;
 }
 
+/**
+ * 조각 하나의 모양. from·to는 이웃 조각과의 경계 각도.
+ * 옆면을 경계선에서 똑같은 거리만큼 나란히 띄워 간격이 안쪽과 바깥쪽에서 같고, 네 모서리는 둥글다.
+ */
 function segmentPath(from: number, to: number) {
+  // 반지름 r에서 길이 px만큼 벌어지는 각도
+  const spread = (px: number, r: number) => (Math.asin(px / r) * 180) / Math.PI;
   // clip-path 좌표는 고리 상자의 왼쪽 위가 (0, 0)
   const at = (deg: number, r: number) => {
     const p = polar(deg, r);
     return `${(p.x + OUTER).toFixed(2)} ${(p.y + OUTER).toFixed(2)}`;
   };
-  return `M${at(from, OUTER)} A${OUTER} ${OUTER} 0 0 1 ${at(to, OUTER)} L${at(to, INNER)} A${INNER} ${INNER} 0 0 0 ${at(from, INNER)} Z`;
+  const half = GAP / 2;
+  /** 옆면 위의 점 */
+  const left = (r: number) => at(from + spread(half, r), r);
+  const right = (r: number) => at(to - spread(half, r), r);
+  /** 모서리를 깎기 시작하는 호 위의 점 */
+  const leftArc = (r: number) => at(from + spread(half + CORNER[r], r), r);
+  const rightArc = (r: number) => at(to - spread(half + CORNER[r], r), r);
+  return [
+    `M${leftArc(OUTER)}`,
+    `A${OUTER} ${OUTER} 0 0 1 ${rightArc(OUTER)}`,
+    `Q${right(OUTER)} ${right(OUTER - CORNER[OUTER])}`,
+    `L${right(INNER + CORNER[INNER])}`,
+    `Q${right(INNER)} ${rightArc(INNER)}`,
+    `A${INNER} ${INNER} 0 0 0 ${leftArc(INNER)}`,
+    `Q${left(INNER)} ${left(INNER + CORNER[INNER])}`,
+    `L${left(OUTER - CORNER[OUTER])}`,
+    `Q${left(OUTER)} ${leftArc(OUTER)}`,
+    "Z",
+  ].join(" ");
 }
 
 interface PetToolRingProps {
@@ -84,8 +110,8 @@ export function PetToolRing({ direction, onPick }: PetToolRingProps) {
             type="button"
             aria-label={clock ? `${label}, ${clock} 남음` : label}
             onClick={() => onPick(id)}
-            className="pointer-events-auto absolute inset-0 bg-[rgb(108_106_122/0.36)] text-ink backdrop-blur-[5px] transition-colors hover:bg-violet/85 hover:text-white focus-visible:bg-violet/85 focus-visible:text-white active:bg-violet-deep"
-            style={{ clipPath: `path("${segmentPath(from + GAP_DEG / 2, from + SEGMENT_DEG - GAP_DEG / 2)}")` }}
+            className="pointer-events-auto absolute inset-0 bg-[rgb(108_106_122/0.17)] text-ink backdrop-blur-[8px] transition-colors hover:bg-violet/85 hover:text-white focus-visible:bg-violet/85 focus-visible:text-white active:bg-violet-deep"
+            style={{ clipPath: `path("${segmentPath(from, from + SEGMENT_DEG)}")` }}
           >
             <span
               className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 whitespace-nowrap text-[12px] font-bold leading-tight"
