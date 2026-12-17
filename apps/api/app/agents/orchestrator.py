@@ -555,6 +555,7 @@ class AgentOrchestrator:
         context: GoalConversationContext,
         reference_date: date,
         planning_input: PlannerTurnInput | None = None,
+        pending_plan_stale: bool = False,
     ) -> tuple[MessageResponse | ErrorResponse, GoalConversationContext]:
         """대화 상태를 호출자로부터 받고 반환하는 통합 진입점.
 
@@ -629,6 +630,18 @@ class AgentOrchestrator:
                         )
                     ),
                     original,
+                )
+
+            # B1의 전체 스냅샷(계획 버전, 학기 ID, 부하 정책 등)이
+            # 변경된 경우, 기존 초안을 새 스냅샷에 붙여 다시 발급하지 않는다.
+            # 명시적인 planner 경로의 재생성은 위에서 별도로 처리한다.
+            if pending_plan_stale:
+                return (
+                    MessageResponse(content=(
+                        "계획에 사용된 정보가 변경되었어요. 목표 정보는 유지했어요. "
+                        "'계획 다시 생성'이라고 말해 주세요. 이전 초안은 확정할 수 없어요."
+                    )),
+                    original.model_copy(update={"pending_plan": None}),
                 )
 
             # 날짜 또는 서버 제공 정보가 달라졌다면
