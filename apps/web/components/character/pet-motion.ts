@@ -7,6 +7,7 @@
  * - 길이 좁으면(패널 모드) 방석 위에서 깨어 있는 포즈만 바꾼다.
  * - 반응(react): 하던 이동을 멈추고 포즈 + 말풍선을 잠깐 보여준다.
  * - 끌기(drag): 손을 따라오다가 놓으면 가까운 길이나 방석에 내려앉는다. 채팅을 가리는 자리에는 두지 않는다 (service-policy).
+ * - 도구 고리(setMenu): 고리가 열려 있는 동안 그 자리에 멈춰 선다.
  * 급한 일(끌기·반응·AI 입력 중)이 끼어들면 진행 중인 이동은 반드시 끝난 것으로 처리해 루프가 멈추지 않게 한다.
  * React 상태를 쓰지 않고 DOM을 직접 움직인다 (자주 바뀌는 위치·포즈로 다시 그리지 않도록).
  * 좌표는 발끝 기준: x = 몸 가운데, y = 바닥에서 띄운 높이(px).
@@ -97,6 +98,8 @@ export class PetMotion {
   private dragging = false;
   /** 놓은 뒤 내려앉을 자리 */
   private dropTo: Pos | null = null;
+  /** 도구 고리가 열려 있는지 */
+  private menuOpen = false;
   private bubbleTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly reduced: boolean;
 
@@ -126,6 +129,16 @@ export class PetMotion {
     this.lastActivity = Date.now();
     // AI가 답을 쓰기 시작하면 걷던 자리에서 멈추고 생각한다
     if (value) this.stopWalk?.();
+    this.kick();
+  }
+
+  /** 도구 고리를 여닫을 때. 열려 있으면 고리가 움직이지 않게 제자리에 선다 */
+  setMenu(open: boolean) {
+    if (open === this.menuOpen) return;
+    this.menuOpen = open;
+    this.lastActivity = Date.now();
+    if (open) this.stopWalk?.();
+    this.placeBubble();
     this.kick();
   }
 
@@ -207,6 +220,13 @@ export class PetMotion {
         await this.wait(hold);
         continue;
       }
+      if (this.menuOpen) {
+        this.asleep = false;
+        this.face(1);
+        this.setPose(this.thinking ? "think" : "wave");
+        await this.wait(60_000);
+        continue;
+      }
       const wantAwake = this.thinking || Date.now() - this.lastActivity < IDLE_MS;
       if (this.asleep) {
         if (wantAwake) await this.wakeUp();
@@ -230,7 +250,7 @@ export class PetMotion {
 
   /** 쉬는 행동보다 먼저 처리할 일이 있는지 */
   private urgent() {
-    return this.dragging || this.dropTo !== null || this.reaction !== null || this.thinking;
+    return this.dragging || this.dropTo !== null || this.reaction !== null || this.thinking || this.menuOpen;
   }
 
   private async wakeUp() {
@@ -367,17 +387,24 @@ export class PetMotion {
 
   // ---------- 보조 ----------
 
-  /** 말풍선. 오른쪽에 자리가 없으면 왼쪽에 띄운다 */
   private say(text: string) {
-    const { bubble, lane } = this.el;
+    const { bubble } = this.el;
     bubble.textContent = text;
-    const gap = HALF + 4;
-    const fitsRight = this.pos.x + gap + bubble.offsetWidth <= lane.clientWidth;
-    bubble.style.left = fitsRight ? `${gap}px` : "";
-    bubble.style.right = fitsRight ? "" : `${gap}px`;
+    this.placeBubble();
     bubble.style.opacity = "1";
     clearTimeout(this.bubbleTimer);
     this.bubbleTimer = setTimeout(() => this.hideBubble(), REACT_MS);
+  }
+
+  /** 말풍선 자리. 오른쪽에 자리가 없으면 왼쪽, 도구 고리가 열려 있으면 고리를 가리지 않게 발밑 */
+  private placeBubble() {
+    const { bubble, lane } = this.el;
+    const gap = HALF + 4;
+    const fitsRight = this.pos.x + gap + bubble.offsetWidth <= lane.clientWidth;
+    const below = this.menuOpen;
+    bubble.style.left = below ? `${-bubble.offsetWidth / 2}px` : fitsRight ? `${gap}px` : "";
+    bubble.style.right = below || fitsRight ? "" : `${gap}px`;
+    bubble.style.bottom = below ? "-34px" : "";
   }
 
   private hideBubble() {

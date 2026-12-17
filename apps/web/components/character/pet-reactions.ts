@@ -24,6 +24,9 @@ const REACTIONS = {
   goal_done: [{ pose: "trophy", text: "목표 달성!" }],
   review: [{ pose: "check", text: "성과 확인하기!" }],
   confused: [{ pose: "hmm", text: "음...?" }],
+  /** 타임어택 시작·끝 */
+  time_start: [{ pose: "fight", text: "파이팅!" }],
+  time_up: [{ pose: "didit", text: "시간 끝! 수고했어!" }],
   /** 쓰다듬기 (클릭) */
   poke: [
     { pose: "excited", text: "신난다!" },

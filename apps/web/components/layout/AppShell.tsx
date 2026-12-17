@@ -9,6 +9,7 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { AppTabs } from "@/components/layout/AppTabs";
 import { ServerWaitNotice } from "@/components/layout/ServerWaitNotice";
 import { ChatPanel } from "@/components/chat/ChatPanel";
+import { ToolWindows } from "@/components/tools/ToolWindows";
 import { WeeklyRail } from "@/components/rail/WeeklyRail";
 import { tabLabel, viewFromPathname, type AppView, type PanelView } from "@/lib/navigation";
 import { cn } from "@/lib/cn";
@@ -119,6 +120,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </main>
 
+      <ToolWindows />
     </div>
   );
 }
