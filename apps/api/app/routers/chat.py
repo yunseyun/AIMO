@@ -268,15 +268,28 @@ async def chat(
             response, goal_context = await run_goal_chat_turn(
                 agent, data.message, user_id=user_id, context=state.goal_context,
                 reference_date=today, planning_input=inputs,
+                pending_plan_stale=(state.goal_draft is not None and state.goal_draft.snapshot != snapshot),
             )
             if isinstance(response, MessageResponse):
                 try:
                     draft = None
                     if snapshot and goal_context.draft_presented:
                         # 목표 정보가 완성된 턴에서 계획 초안까지 자동 생성한다.
-                        response, goal_context = await run_sync_agent(agent._run_planner_turn,
-                            user_id=user_id, context=goal_context, reference_date=snapshot.reference_date,
+                        coach_context = goal_context
+                        planner_response, planner_context = await run_sync_agent(agent._run_planner_turn,
+                            user_id=user_id, context=coach_context, reference_date=snapshot.reference_date,
                             planning_input=inputs)
+                        if isinstance(planner_response, ErrorResponse):
+                            # Coach는 성공했다. 후속 Planner 실패로 마지막 사용자 답변까지
+                            # 잃어버리지 않도록 검증된 목표 수집 상태만 저장한다.
+                            # 미저장 계획/카드는 복원하지 않고 명시적 재생성을 안내한다.
+                            goal_context = coach_context.model_copy(update={"pending_plan": None})
+                            response = MessageResponse(content=response.content +
+                                "\n\n목표 정보는 대화에 유지했지만 계획 생성에 실패했어요. "
+                                "목표와 계획은 아직 확정 저장하지 않았어요. "
+                                "'계획 다시 생성'이라고 말해 주세요.")
+                        else:
+                            response, goal_context = planner_response, planner_context
                     if isinstance(response, MessageResponse):
                         if snapshot and goal_context.pending_plan is not None:
                             if (state.goal_draft and state.goal_draft.snapshot == snapshot

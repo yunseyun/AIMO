@@ -219,6 +219,7 @@ async def run_goal_chat_turn(
     context: GoalConversationContext,
     reference_date: date,
     planning_input: PlannerTurnInput | None = None,
+    pending_plan_stale: bool = False,
 ) -> tuple[MessageResponse | ErrorResponse, GoalConversationContext]:
     """호출자가 소유권을 확인한 대화 상태를 전달하는 비동기 진입점.
 
@@ -232,4 +233,5 @@ async def run_goal_chat_turn(
         context=context,
         reference_date=reference_date,
         planning_input=planning_input,
+        pending_plan_stale=pending_plan_stale,
     )
