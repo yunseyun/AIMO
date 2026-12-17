@@ -1,3 +1,5 @@
+from collections.abc import Sequence
+
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +24,12 @@ async def create_semester(db: AsyncSession, user_id: str, data: SemesterCreate) 
         # 같은 사용자의 동시 생성으로 겹치는 학기가 생기지 않게 직렬화
         await user_repository.lock_user(db, user_id)
         return await _create_semester_locked(db, user_id, data)
+
+
+async def list_semesters(db: AsyncSession, user_id: str) -> Sequence[Semester]:
+    """지난 학기 리포트를 볼 때 학기를 고르는 용도. 시작일 최신순."""
+    async with db.begin():
+        return await semester_repository.list_semesters(db, user_id)
 
 
 async def get_current_semester(db: AsyncSession, user_id: str) -> Semester:
