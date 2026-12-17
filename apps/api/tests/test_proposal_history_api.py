@@ -80,7 +80,7 @@ async def test_lists_newest_first_with_logs_and_titles(api, ids, history):
         assert by[history[key]]["logs"] == []
         assert by[history[key]]["tasks"] == [{"id": ids["목차"], "title": "목차"}]
     assert by[history["pending"]]["decided_at"] is None
-    assert set(items[0]) == {"id", "status", "week_start", "reason", "changes", "created_at", "decided_at", "logs", "tasks"}
+    assert set(items[0]) == {"id", "status", "week_start", "reason", "changes", "created_at", "decided_at", "logs", "tasks", "can_revert"}
 
 
 async def test_status_filter_and_limit(api, history):
@@ -99,3 +99,31 @@ async def test_archived_task_title_still_shown(api, ids, history):
     await api.post(f"/tasks/{ids['자료 조사']}/archive", json={}, headers=auth(USER_A))
     item = next(i for i in (await _list(api)).json() if i["id"] == history["approved"])
     assert item["tasks"] == [{"id": ids["자료 조사"], "title": "자료 조사"}]
+
+
+def _can(items, pid):
+    return next(i for i in items if i["id"] == pid)["can_revert"]
+
+
+async def test_can_revert_only_latest_unchanged_approval(api, ids, history):
+    items = (await _list(api)).json()
+    assert {k: _can(items, pid) for k, pid in history.items()} == {
+        "reverted": False, "rejected": False, "approved": True, "pending": False}
+
+    # 다른 조정안을 승인하면 계획 버전이 바뀌어 이전 승인은 되돌릴 수 없다
+    newer = await _propose(api, [{"task_id": ids["발표 초안"], "action": "set_minutes", "new_est_minutes": 30}])
+    await api.post(f"/proposals/{newer}/approve", json={}, headers=auth(USER_A))
+    items = (await _list(api)).json()
+    assert (_can(items, history["approved"]), _can(items, newer)) == (False, True)
+    assert (await api.post(f"/proposals/{history['approved']}/revert", json={}, headers=auth(USER_A))).status_code == 409
+
+
+async def test_can_revert_false_when_changed_task_archived(api, ids):
+    """주 미배정(postponed) 작업 보관은 계획 버전을 올리지 않지만, 되돌리기는 409이므로 false다."""
+    pid = await _propose(api, [{"task_id": ids["목차"], "action": "postpone"}])
+    await api.post(f"/proposals/{pid}/approve", json={}, headers=auth(USER_A))
+    assert _can((await _list(api)).json(), pid) is True
+    await api.post(f"/tasks/{ids['목차']}/archive", json={}, headers=auth(USER_A))
+    assert _can((await _list(api)).json(), pid) is False
+    res = await api.post(f"/proposals/{pid}/revert", json={}, headers=auth(USER_A))
+    assert res.status_code == 409 and res.json() == {"detail": "보관한 작업이에요. 먼저 복원해 주세요."}

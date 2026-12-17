@@ -33,12 +33,13 @@ async def list_logs_for(db: AsyncSession, proposal_ids: list[int]) -> Sequence[C
     return (await db.execute(stmt)).scalars().all()
 
 
-async def task_titles(db: AsyncSession, user_id: str, task_ids: set[int]) -> dict[int, str]:
+async def task_info(db: AsyncSession, user_id: str, task_ids: set[int]) -> dict[int, tuple[str, bool]]:
+    """작업 id → (제목, 보관 여부)."""
     if not task_ids:
         return {}
-    stmt = (select(Task.id, Task.title).join(Goal, Task.goal_id == Goal.id)
+    stmt = (select(Task.id, Task.title, Task.archived_at).join(Goal, Task.goal_id == Goal.id)
             .where(Goal.user_id == user_id, Task.id.in_(task_ids)))
-    return {tid: title for tid, title in (await db.execute(stmt)).all()}
+    return {tid: (title, archived_at is not None) for tid, title, archived_at in (await db.execute(stmt)).all()}
 
 
 async def add(db: AsyncSession, obj) -> None:

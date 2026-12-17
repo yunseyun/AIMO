@@ -579,6 +579,7 @@ Swagger: `{API_URL}/docs`
 - 항목: `id`, `status`, `week_start`, `reason`, `changes`(조정안 생성 때 보낸 그대로), `created_at`, `decided_at`(승인·거절 시각, `pending`이면 `null`), `logs`, `tasks`.
   - `logs`: `GET /proposals/{id}/logs`와 같은 형식으로 오래된 순이다. 승인 전이거나 거절한 조정안은 `[]`. 되돌린 조정안은 `apply` 뒤에 `revert` 이력이 붙고, 되돌린 시각은 `revert` 이력의 `created_at`이다.
   - `tasks`: `changes`·`logs`가 가리키는 작업의 `{id, title}`이다. 보관한 작업도 제목을 보여준다.
+  - `can_revert`: 지금 `POST /proposals/{id}/revert`가 성공하는지다. `approved`이고, 승인 이후 계획 버전이 그대로이며, 바꾼 작업 중 보관한 것이 없을 때만 `true`다. 승인 뒤 다른 조정안 승인·작업 변경 등으로 계획이 바뀌면 `false`가 되므로, 보통 가장 최근에 승인한 조정안 하나만 `true`다. 프론트는 `false`면 [되돌리기]를 비활성화한다. 목록을 받은 뒤 계획이 바뀔 수 있으므로 `409`도 계속 처리한다.
 
 응답 예시 (`200`)
 
@@ -592,7 +593,8 @@ Swagger: `{API_URL}/docs`
       {"id":1,"proposal_id":12,"kind":"apply","task_id":4,"field":"week_start","before":"2026-11-23","after":"2026-11-30","created_at":"2026-11-23T05:21:00Z"},
       {"id":2,"proposal_id":12,"kind":"revert","task_id":4,"field":"week_start","before":"2026-11-30","after":"2026-11-23","created_at":"2026-11-23T05:40:00Z"}
     ],
-    "tasks":[{"id":4,"title":"발표 초안"}]
+    "tasks":[{"id":4,"title":"발표 초안"}],
+    "can_revert":false
   }
 ]
 ```
