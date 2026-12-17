@@ -62,7 +62,7 @@
 | 대화(Conversation/Message) 저장 | 완료 | #48 — `GET /conversations`, `GET /conversations/{id}/messages`, B2용 `conversation_service`(대화 시작·메시지 저장·최근 메시지·확인 중 조정안). #62 — `DELETE /conversations/{id}`. `/chat` 라우터는 B2 |
 | 기억(Memory) | 완료 | `feat/memory` — `GET/PATCH/DELETE /memories`, confirm, B2용 `create_memory`·`list_usable_memories`. 습관 추론 기준은 미정(open-decisions 6) |
 | 회고(Review) 수치 계산 | 완료 | #56 — `POST /reviews/weekly`, `GET /reviews/weekly?week=`. 실행일 기준 작업별 최신 기록 집계, B2용 `set_narrative`, 회고 도토리 3개. #96 — 학기 리포트 수치 `GET /reviews/semester`(학기 합계·주별 추이·목표·마일스톤 달성 수, 조회 시 계산). 학기 서술 저장은 미구현(B2 요청 시 추가) |
-| 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개 |
+| 보상(Reward) · 멱등 지급 | 완료 | #54 — `GET /rewards`, 작업 완료 30분당 1개(정정·취소 시 회수), 마일스톤 10·목표 30 1회 지급. #56 — 주간 회고 3개. #112 — 먹이주기 `POST /rewards/feed`(원장 `feed` 거래, 잔액 음수 허용) |
 | B2 도구용 서비스 함수 목록 | 완료 | #68 — `docs/b1-service-functions.md` (입력·반환·오류·승인 구분, 가짜 도구 대응표) |
 | 개발용 시드(`/dev/seed`) · 핵심 시나리오 테스트 | 완료 | `feat/dev-seed` — 고정 시나리오(이번 주 기준), S-03 시나리오 테스트(`tests/test_proposals_api.py`) |
 | 배포 (Render + Supabase) | 완료 | #66 — `render.yaml`(시작 시 마이그레이션, dev 경로 비활성, 시크릿은 대시보드). Render 서비스 `aimo-api`(`https://aimo-api-dtho.onrender.com`, API 문서 `/docs`): `main`에 머지하면 자동 배포되고 시작할 때 `alembic upgrade head`가 적용된다. 확인: `/health` 200, 토큰 없는 요청 401, `/dev/*` 404. #89 마이그레이션 3개 Supabase 적용 확인, `ENABLE_INTEGRATED_CHAT=true` 설정(2026-12-17). `CORS_ORIGINS`는 Vercel 배포 전까지 `http://localhost:3000` |

@@ -8,7 +8,8 @@ from app.models import RewardTarget, RewardTransaction
 
 async def get_or_create_target(db: AsyncSession, user_id: str, reward_type: str, target_id: int) -> RewardTarget:
     """호출 전에 사용자 행을 잠근다 (같은 대상의 동시 생성 방지)."""
-    stmt = select(RewardTarget).where(RewardTarget.reward_type == reward_type, RewardTarget.target_id == target_id)
+    stmt = select(RewardTarget).where(RewardTarget.user_id == user_id, RewardTarget.reward_type == reward_type,
+                                      RewardTarget.target_id == target_id)
     target = (await db.execute(stmt)).scalar_one_or_none()
     if target is None:
         target = RewardTarget(user_id=user_id, reward_type=reward_type, target_id=target_id)

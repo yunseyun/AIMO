@@ -2,20 +2,28 @@
 
 - 작업: 보상 자격이 있는 완료 작업의 고정 예상 분(reward_minutes)을 누적하고, `floor(누적 분 / 30)`의 변화량만 지급·회수한다.
 - 마일스톤 10개 · 목표 30개 · 주간 회고 3개: 대상별 1회.
+- 먹이주기: 사용자가 다람쥐에게 도토리 1개를 쓴다. 잔액이 1보다 작으면 거절한다.
+  먹이를 준 뒤 완료 취소로 회수하면 잔액이 음수가 될 수 있다(0에서 멈추면 완료·먹이·취소 반복으로 도토리를 다시 얻을 수 있어서. 2026-12-17 결정).
 - 거래는 (대상, 원인) 유니크라 같은 이벤트를 다시 처리해도 중복 지급하지 않는다.
 
 지급 함수는 호출한 서비스의 트랜잭션 안에서 실행한다(상태 변경·누적 분·거래·잔액을 함께 커밋). 호출 전에 사용자 행을 잠근다.
 """
 
+from uuid import uuid4
+
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.errors import ConflictError
 
 from app.models import RewardTransaction, Task, User
 from app.repositories import reward_repository, user_repository
-from app.schemas.reward import RewardHistoryItem, RewardsOut
+from app.schemas.reward import FeedOut, RewardHistoryItem, RewardsOut
 
 MINUTES_PER_ACORN = 30
 ACHIEVEMENT_ACORNS = {"milestone": 10, "goal": 30, "weekly_review": 3}
 ACHIEVED = "achieved"
+FEED_TARGET_ID = 0
+NO_ACORNS = "줄 수 있는 도토리가 없어요."
 
 
 async def _user(db: AsyncSession, user_id: str) -> User:
@@ -99,3 +107,18 @@ async def get_rewards(db: AsyncSession, user_id: str) -> RewardsOut:
                 for tx, t in history
             ],
         )
+
+
+async def feed(db: AsyncSession, user_id: str) -> FeedOut:
+    """다람쥐에게 도토리 1개를 준다 (프론트 버튼 전용, B2 호출 금지). 잔액이 1보다 작으면 409."""
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        user = await _user(db, user_id)
+        if user.acorn_balance < 1:
+            raise ConflictError(NO_ACORNS)
+        target = await reward_repository.get_or_create_target(db, user_id, "feed", FEED_TARGET_ID)
+        user.acorn_balance -= 1
+        await reward_repository.add_transaction(db, RewardTransaction(
+            reward_target_id=target.id, cause=f"feed:{uuid4().hex}", minutes_delta=0, acorn_delta=-1,
+        ))
+        return FeedOut(acorns=user.acorn_balance)
