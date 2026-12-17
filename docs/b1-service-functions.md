@@ -144,6 +144,7 @@ B2(AI 백엔드)의 도구는 이 문서의 `app/services/` 함수를 감싼 얇
 |---|---|
 | `get_rewards(db, user_id)` → `RewardsOut` | 조회만. "도토리 몇 개야?"에 답할 때 |
 | `on_task_status_change`, `grant_achievement` | **B2 호출 금지.** 실행 기록·달성 확인·회고 함수 안에서 코드가 지급한다 |
+| `feed` | **B2 호출 금지.** 다람쥐 먹이주기 버튼(`POST /rewards/feed`) 전용. "다람쥐한테 도토리 줘"라고 하면 버튼을 안내한다 |
 
 ## 대화형 온보딩 서비스 계약 (신규·확장 설계안)
 

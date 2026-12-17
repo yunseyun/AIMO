@@ -5,7 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 
-REWARD_TYPES = ("task", "milestone", "goal", "weekly_review")
+REWARD_TYPES = ("task", "milestone", "goal", "weekly_review", "feed")
 
 
 class RewardTarget(Base):
@@ -13,14 +13,15 @@ class RewardTarget(Base):
 
     __tablename__ = "reward_targets"
     __table_args__ = (
-        UniqueConstraint("reward_type", "target_id", name="uq_reward_targets_type_target"),
-        CheckConstraint("reward_type IN ('task', 'milestone', 'goal', 'weekly_review')", name="reward_type_valid"),
+        # 사용자 단위. feed는 사용자마다 target_id 0인 대상 하나에 먹이 거래를 모은다
+        UniqueConstraint("user_id", "reward_type", "target_id", name="uq_reward_targets_user_type_target"),
+        CheckConstraint("reward_type IN ('task', 'milestone', 'goal', 'weekly_review', 'feed')", name="reward_type_valid"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True, nullable=False)
     reward_type: Mapped[str] = mapped_column(String(20), nullable=False)
-    # 작업·마일스톤·목표·주간 회고의 ID
+    # 작업·마일스톤·목표·주간 회고의 ID. feed는 0
     target_id: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
@@ -32,7 +33,7 @@ class RewardTransaction(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     reward_target_id: Mapped[int] = mapped_column(ForeignKey("reward_targets.id"), index=True, nullable=False)
-    # 원인: "progress_event:5"(작업 완료·정정·취소) 또는 "achieved"(달성 확인·회고 1회 지급)
+    # 원인: "progress_event:5"(작업 완료·정정·취소), "achieved"(달성 확인·회고 1회 지급), "feed:<uuid>"(먹이주기 1회)
     cause: Mapped[str] = mapped_column(String(50), nullable=False)
     minutes_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     acorn_delta: Mapped[int] = mapped_column(Integer, nullable=False)
