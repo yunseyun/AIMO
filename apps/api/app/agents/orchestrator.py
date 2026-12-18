@@ -484,10 +484,9 @@ class AgentOrchestrator:
                 return (
                     MessageResponse(
                         content=(
-                            "계획 생성에 추가 확인이 필요해요. "
-                            "목표와 학기 기간, 가용 시간 정보를 "
-                            "확인해 주세요. "
-                            "아직 계획은 저장되지 않았어요."
+                            "목표 정보는 유지했지만 계획 생성에 추가 확인이 필요해요. "
+                            "AI가 요청한 확인 사항: " + " ".join(result.content.split())[:500] +
+                            " 아직 계획은 저장되지 않았어요. 답변 후 '계획 다시 생성'이라고 요청할 수 있어요."
                         )
                     ),
                     updated,
@@ -806,7 +805,7 @@ class AgentOrchestrator:
                 updated = advance_goal_context(original, response, message=message)
                 return MessageResponse(content=question), updated
             if isinstance(response, GoalClarificationResponse):
-                question = _render_goal_clarification(response, message=message)
+                question = _render_goal_clarification(response, message=message, previous_question=original.previous_question)
                 response = response.model_copy(update={"content": question})
                 updated = advance_goal_context(original, response, message=message)
                 return MessageResponse(content=question), updated
@@ -840,7 +839,7 @@ def _render_goal_question(response: GoalQuestionResponse) -> str:
 
 
 
-def _render_goal_clarification(response: GoalClarificationResponse, *, message: str = "") -> str:
+def _render_goal_clarification(response: GoalClarificationResponse, *, message: str = "", previous_question=None) -> str:
     """모호한 발화는 추측하지 않고 후보와 수정 대상을 확인한다."""
     if not response.state.candidates:
         return "어떤 목표를 설정하고 싶은지 조금 더 구체적으로 알려 주세요."
@@ -851,4 +850,8 @@ def _render_goal_clarification(response: GoalClarificationResponse, *, message: 
     label = bare_deadline_label(message)
     if label and len(response.state.candidates) > 1:
         return deadline_target_question(response.state, label)
+    if len(response.state.candidates) == 1 and isinstance(previous_question, GoalQuestionResponse):
+        if previous_question.field == 'deadline':
+            return f"{candidates}의 기한을 정확히 확인하지 못했어요. 연도·월·일 또는 미정으로 알려 주세요."
+        return _render_goal_question(previous_question)
     return f"현재 목표 후보는 {candidates}예요. 어느 목표의 어떤 정보를 말씀하시는지 알려 주세요."

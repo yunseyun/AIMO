@@ -200,6 +200,10 @@ function ReviewDetail({ review }: { review: WeeklyReview }) {
         <Faint>아래 [AI와 회고하기]에서 이야기하며 함께 정해요.</Faint>
       </Item>
       </>}
+      {fullNarrative && <Item n={3} title="현재 기억과 패턴">
+        <Faint>생성 당시의 회고와 구분된 현재 활성 기억이에요.</Faint>
+        <Patterns />
+      </Item>}
     </ol>
   );
 }

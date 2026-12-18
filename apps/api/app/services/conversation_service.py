@@ -3,6 +3,7 @@ B2는 DB를 직접 수정하지 않는다."""
 
 from collections.abc import Sequence
 from copy import deepcopy
+import re
 from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -503,6 +504,7 @@ async def confirm_goal_draft(
             content="목표와 계획을 저장했어요! 이번 주 작업부터 함께 시작해 볼까요?", ui_blocks=blocks))
         state["goal_draft"] = None
         state["goal_context"] = {}  # 다음 목표는 새 후보로 시작한다.
+        state["onboarding_availability_week"] = None
         state["goal_semester_id"] = draft.snapshot.semester_id
         state["goal_confirmations"] = {**receipts, draft_id: msg.id}
         if not await conversation_repository.update_agent_state(db, user_id, conv.id, state, version):
@@ -661,7 +663,13 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
             if intent.suggestion:
                 content += f' 다음 보고가 맞다면 그대로 보내 주세요: {intent.suggestion}'
             else:
-                content += " 작업 제목 또는 '작업 #ID 완료했어'처럼 한 가지씩 알려주세요."
+                if re.fullmatch(r'못\s*했어(?:요)?[.!。 ]*',user_content.strip()):
+                    content += ' 어떤 작업을 못 했나요? 작업 제목과 가능하면 이유도 알려주세요.'
+                    choices=[t.title for t in tasks if t.status in ('todo','partial')][:5]
+                    if choices:
+                        content += ' 남은 작업 예: '+', '.join(choices)
+                else:
+                    content += " 작업 제목 또는 '작업 #ID 완료했어'처럼 한 가지씩 알려주세요."
         else:
             content, blocks, accepted = await _prepare_task_report_locked(db, user_id, conv, tasks, intent, today)
             if availability_intent is not None:
@@ -690,6 +698,73 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
         msg = await _add_message(db, conv, MessageCreate(role='assistant', content=content, ui_blocks=blocks))
         await drafts.sync(db, conv.id, payload, msg)
         return msg
+
+
+async def accept_onboarding_availability(db, user_id, conversation_id, message, today):
+    """Record an explicit answer to the immediately preceding onboarding week question.
+
+    Availability is a fact independent of approval of a plan. A later generation
+    failure does not roll back the explicit time. Never replace a concurrent
+    confirmed value using an ambiguous bare duration.
+    """
+    from app.agents.chat_state import ChatAgentState
+    from app.agents.onboarding_feedback import bare_minutes, missing_week, ready
+    from app.agents.chat_availability import explicit_availability
+    from app.services import goal_onboarding_service, planning_service
+    explicit = explicit_availability(message, today)
+    bare = bare_minutes(message)
+    if conversation_id is None or (explicit is None and bare is None):
+        return None
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        conv = await _owned(db, user_id, conversation_id)
+        state = ChatAgentState.from_storage(conv.agent_state)
+        week = state.onboarding_availability_week
+        if week is None or not ready(state.goal_context):
+            return None
+        recent = await conversation_repository.list_messages(db, conv.id, limit=1)
+        if not recent or recent[-1].role != 'assistant' or not recent[-1].content.startswith(f'가용 시간 확인: {week.isoformat()} 시작 주.'):
+            return None
+        if explicit is not None and explicit[0] != week:
+            return None
+        snap = await goal_onboarding_service._snapshot_locked(db, user_id, today)
+        if snap is None or snap.semester_id != state.goal_semester_id:
+            return None
+        row = next((w for w in snap.weeks if w.week_start == week), None)
+        if row is None:
+            return None
+        if row.availability_confirmed is True:
+            return conv.state_version, f'{week} 주의 이미 확정된 가용 시간 {row.available_minutes}분을 사용했어요. 변경하려면 날짜를 지정해 다시 입력해 주세요.'
+        if missing_week(snap) != row:
+            return None
+        minutes = explicit[1] if explicit is not None else bare
+        await planning_service.set_availability_locked(db, user_id, week, minutes, 'chat')
+        return conv.state_version, f'{week} 주의 가용 시간 {minutes}분을 확정했어요.'
+
+
+async def semester_report_chat_turn(db, user_id, conversation_id, *, user_content, target):
+    """Read-only semester aggregates; no new weekly report, reward or semester mutation."""
+    from app.services import review_service
+    from app.agents.reflector import render_semester_report
+    async with db.begin():
+        if conversation_id is not None:
+            await _owned(db, user_id, conversation_id)
+        semesters = await semester_repository.list_semesters(db, user_id)
+        if target.startswith('#') and target[1:].isdigit():
+            matches = [s for s in semesters if str(s.id)==target[1:]]
+        elif target in ('이번 학기','현재 학기','학기'):
+            current = await semester_repository.find_current(db, user_id, today_kst())
+            matches = [current] if current else []
+        else:
+            matches = [s for s in semesters if s.name == target]
+        sid = matches[0].id if len(matches)==1 else None
+        names = [f'{s.name} (#{s.id})' for s in (matches or semesters)[:10]]
+    if sid is None:
+        text = '회고할 학기를 정확히 알려주세요. ' + ('학기 이름 또는 학기 #ID 회고하기: '+', '.join(names) if names else '저장된 학기가 없어요.')
+    else:
+        report = await review_service.get_semester_review(db, user_id, sid)
+        text = render_semester_report(report)
+    return await save_chat_turn(db,user_id,conversation_id,user_content=user_content,assistant_content=text)
 
 
 async def review_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,

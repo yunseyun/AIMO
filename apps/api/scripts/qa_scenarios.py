@@ -77,3 +77,65 @@ async def extra_cases(request, send, card, require, today, monday, mark, *, insp
         require(any('영어' in t for t in titles) and any('포트폴리오' in t for t in titles), 'Real 목표 후보 의미 불일치')
         require(all(c.deadline is None and c.deadline_status == 'unanswered' and c.completion_criteria is None for c in candidates), 'Real 미제공 기한/완료 기준 추측')
         mark('QA-03 Real 복수 목표 추출 / 미제공 필드 유지')
+
+
+async def feedback_cases(request, auth, card, require, today, monday, mark, *, quiet, turns):
+    """Independent synthetic user for the future-semester UI feedback."""
+    from uuid import uuid4
+    from time import perf_counter
+    headers=auth(str(uuid4()))
+    async def req(method,path,**kwargs):
+        return await request(method,path,headers=headers,**kwargs)
+    start=await req('POST','/chat/start',json={'request_id':str(uuid4())})
+    cid=start['conversation_id']
+    async def send(text,action=None):
+        body={'conversation_id':cid,'message':text}
+        if action is not None:
+            body['action']=action
+        started=perf_counter()
+        try:
+            result=await req('POST','/chat',json=body)
+        finally:
+            if turns is not None:
+                turns.append(round(perf_counter()-started,4))
+        if not quiet:
+            print('사용자:',text,'\nAI:',result['content'])
+        return result
+    first=monday+timedelta(days=7)
+    second=first+timedelta(days=7)
+    end=first+timedelta(days=55)
+    await send('학기 이름: 겨울방학')
+    s=card(await send(f'{first.month}월 {first.day}일부터 {end.month}월 {end.day}일까지'),'semester_card')
+    require(s['start_date']==str(first) and s['end_date']==str(end),'피드백 연도 추정 오류')
+    await req('GET','/semesters/current',expected=404)
+    saved=card(await send('학기 카드 확정',{'type':'confirm_semester_draft','draft_id':s['draft_id']}),'semester_card')
+    sid=saved['semester_id']
+    await req('PUT','/availability',json={'week_start':str(monday),'available_minutes':480,'source':'user'})
+    require('어떤 목표' in (await send('목표 추가하고 싶어'))['content'],'목표 추가 버튼 오류')
+    await send('백준 골드 만들기')
+    await send('백준 골드5 달성')
+    r=await send('겨울방학 끝나기 전까지')
+    require(f'가용 시간 확인: {first}' in r['content'] and str(end) in r['content'] and not r['ui_blocks'],'미래 학기 기한/누락 시간 질문 오류')
+    require(f'가용 시간 확인: {first}' in (await send('뭘 확인해?'))['content'],'가용 시간 재질문 오류')
+    require(f'가용 시간 확인: {second}' in (await send('일주일에 10시간 정도'))['content'],'첫 주 시간 입력 후 다음 주 질문 오류')
+    g=card(await send('6시간'),'goal_card')
+    require(g['confirmable'] and len(g['goals'])==1 and g['goals'][0]['deadline']==str(end),'계획 자동 재개 오류')
+    require(not await req('GET','/goals'),'카드 확정 전 목표 저장')
+    for week,minutes in ((monday,480),(first,600),(second,360)):
+        require((await req('GET','/load',params={'week_start':str(week)}))['available_minutes']==minutes,'가용 시간 주차 오류')
+    await send('목표 카드 확정',{'type':'confirm_goal_draft','draft_id':g['draft_id']})
+    require(len(await req('GET','/goals'))==1,'목표 카드 확정 실패')
+    mark('피드백 / 미래 학기 날짜 / 상대 기한 / 주차별 가용 시간 / 계획 재개')
+    before=await req('GET','/rewards')
+    require('어떤 작업을 못 했나요' in (await send('못 했어'))['content'],'못 했어 버튼 오류')
+    require('가용 시간' in (await send('계획 조정해 줘'))['content'],'계획 조정 버튼 오류')
+    require(await req('GET','/rewards')==before,'버튼 확인 중 보상 지급')
+    require(card(await send('코딩은 20분씩 나눠서 추천해줘'),'memory_panel')=={},'기억 패널 오류')
+    require(len(await req('GET','/memories'))==1,'기억 목록 미연동')
+    require(card(await send('이번 주 회고하기'),'review_panel')['week_start']==str(monday),'주간 회고 버튼 오류')
+    require(bool((await req('GET','/reviews/weekly',params={'week':str(monday)}))['narrative']),'주간 회고 서술 미저장')
+    after=await req('GET','/rewards')
+    require('아직 학기가 시작하지 않았어요' in (await send('겨울방학 회고하기'))['content'],'학기 이름 회고 오류')
+    require('아직 학기가 시작하지 않았어요' in (await send(f'학기 #{sid} 회고하기'))['content'],'학기 ID 회고 오류')
+    require(await req('GET','/rewards')==after,'학기 회고 중 추가 보상')
+    mark('피드백 / 빠른 버튼 / 기억 조회 / 주간 서술 저장 / 학기 회고')

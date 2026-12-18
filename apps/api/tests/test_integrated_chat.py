@@ -134,15 +134,16 @@ async def test_availability_during_goal_collection_keeps_goal(integrated):
     api, _ = integrated
     cid, sd = await create_semester_draft(api)
     await action(api, cid, "confirm_semester_draft", sd)
-    draft = await collect_goal(api, cid)
-    assert not draft["confirmable"]
-    gd = draft["draft_id"]
-    await set_availability(api, cid)
-    assert (await status(api, cid, gd))["status"] == "superseded"
-    new = ref(await send(api, cid, "계획 다시 생성"), "goal_card")
-    assert new["draft_id"] != gd and new["confirmable"]
-    assert new["goals"][0]["title"] == "토익 850점"
-    await action(api, cid, "confirm_goal_draft", gd, expected=409)
+    for text in ('목표: 토익 850점','완료 기준: 공식 성적표 850점 이상','기한: 미정'):
+        result = await send(api,cid,text)
+    assert '가용 시간 확인: 2026-12-14' in result['content'] and not result['ui_blocks']
+    first = await send(api,cid,'8시간')
+    assert '가용 시간 확인: 2026-12-21' in first['content'] and not first['ui_blocks']
+    new = ref(await send(api,cid,'2026-12-21 가용 시간: 480분'),'goal_card')
+    assert new['confirmable'] and new['goals'][0]['title']=='토익 850점'
+    assert new['goals'][0]['deadline'] is None
+    assert (await api.get('/goals',headers=auth(USER_A))).json()==[]
+    await action(api,cid,'confirm_goal_draft',new['draft_id'])
 
 
 async def test_reject_semester_and_history_lookup(integrated, session_factory):
@@ -184,8 +185,22 @@ async def test_explicit_goal_field_not_replan_request(integrated):
     cid, sd = await create_semester_draft(api)
     await action(api, cid, "confirm_semester_draft", sd)
     title = "이번 주 가용 시간 4시간 활용"
-    draft = await collect_goal(api, cid, title)
-    assert draft["goals"][0]["title"] == title
-    assert not draft["confirmable"]
+    for text in (f'목표: {title}','완료 기준: 공식 성적표 850점 이상','기한: 미정'):
+        result=await send(api,cid,text)
+    assert '가용 시간 확인:' in result['content'] and not result['ui_blocks']
     load = (await api.get("/load", params={"week_start": "2026-12-14"}, headers=auth(USER_A))).json()
     assert load["available_minutes"] is None
+    first = await send(api, cid, '2026-12-14 가용 시간: 480분')
+    assert '가용 시간 확인: 2026-12-21' in first['content'] and not first['ui_blocks']
+    # 마지막 주차의 가용 시간 입력에서 자동으로 생성된 카드를 확인한다.
+    final = await send(api, cid, '2026-12-21 가용 시간: 480분')
+    draft = ref(final, 'goal_card')
+    assert draft['goals'][0]['title'] == title and draft['confirmable']
+    assert (await api.get('/goals', headers=auth(USER_A))).json() == []
+    # 동일한 계획의 재요청은 새 카드를 발급하지 않으며 기존 카드는 확정 가능하다.
+    repeated = await send(api, cid, '계획 다시 생성')
+    assert '최신 목표 카드' in repeated['content'] and not repeated['ui_blocks']
+    assert (await status(api, cid, draft['draft_id']))['status'] == 'pending'
+    await action(api, cid, 'confirm_goal_draft', draft['draft_id'])
+    goals = (await api.get('/goals', headers=auth(USER_A))).json()
+    assert len(goals) == 1 and goals[0]['title'] == title

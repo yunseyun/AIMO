@@ -90,9 +90,43 @@ def extract(message: str, state: SemesterCollection, llm: SemesterLLM | None) ->
     )
 
 
+_DATE_PAIR = re.compile(r'(?<![\d년])(?P<m1>\d{1,2})월\s*(?P<d1>\d{1,2})일\s*부터\s*(?P<m2>\d{1,2})월\s*(?P<d2>\d{1,2})일\s*까지')
+_SHORT_YEAR = re.compile(r'(?<!\d)(\d{2})년\s*(\d{1,2})월\s*(\d{1,2})일')
+
+
+def inferred_period(message, today):
+    # Only a complete yearless range; do not override an explicitly stated year.
+    if explicit_dates(message) or re.search(r'\d{2,4}년|[?？;；\n"“”]|말고|아니라|예를 들어|하지 마|라고',message):
+        return None
+    matches=list(_DATE_PAIR.finditer(message))
+    if len(matches)!=1 or len(re.findall(r'\d{1,2}월\s*\d{1,2}일',message))!=2:
+        return None
+    m1,d1,m2,d2=map(int,matches[0].groups())
+    for year in (today.year-1,today.year,today.year+1):
+        try:
+            start=date(year,m1,d1)
+            end=date(year+int((m2,d2)<(m1,d1)),m2,d2)
+        except ValueError:
+            continue
+        if end>=today:
+            return start,end
+    return None
+
+
 def collect_semester(message: str, state: SemesterCollection, *, reference_date: date,
                      llm: SemesterLLM | None = None) -> tuple[MessageResponse, SemesterCollection]:
-    changes = extract(message, state, llm).model_dump(exclude_none=True)
+    period = inferred_period(message, reference_date)
+    normalized = _SHORT_YEAR.sub(lambda m: f'20{m[1]}년 {m[2]}월 {m[3]}일', message)
+    # Dates are computed by Python, not accepted from an LLM guess.
+    prefix = message[:_DATE_PAIR.search(message).start()].strip(' ,') if period else None
+    label = re.fullmatch(r'(?:학기\s*이름\s*[:：]\s*)?((?:20\d{2}\s*)?(?:겨울방학|여름방학|[12]학기))',prefix or '')
+    if period and (label or (state.name and not prefix)):
+        # A complete range plus known name needs no provider round trip.
+        changes = {'name': label[1] if label else state.name}
+    else:
+        changes = extract(normalized, state, llm).model_dump(exclude_none=True)
+    if period:
+        changes.update(start_date=period[0], end_date=period[1])
     previous = state.model_dump(exclude={"draft_id"})
     merged = {**previous, **changes}
     next_state = SemesterCollection(**merged)
@@ -109,4 +143,7 @@ def collect_semester(message: str, state: SemesterCollection, *, reference_date:
     next_state.draft_id = state.draft_id if previous == merged and state.draft_id else f"s-{uuid4()}"
     block = UiBlock(type="semester_card", ref={"draft_id": next_state.draft_id, "status": "pending",
         "mode": "create", "semester_id": None, **validated.model_dump(mode="json")})
-    return MessageResponse(content="학기 정보를 정리했어요. 기간이 맞는지 확인해 주세요. 아직 저장되지 않은 초안이에요.", ui_blocks=[block]), next_state
+    content = "학기 정보를 정리했어요. 기간이 맞는지 확인해 주세요. 아직 저장되지 않은 초안이에요."
+    if period or normalized != message:
+        content = f"날짜를 {validated.start_date}부터 {validated.end_date}까지로 해석했어요. 연도가 맞는지 카드에서 확인해 주세요. 아직 저장되지 않았어요."
+    return MessageResponse(content=content, ui_blocks=[block]), next_state

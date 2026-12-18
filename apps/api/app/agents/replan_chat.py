@@ -104,7 +104,7 @@ def parse_replan_turn(message: str, today: date):
         return ChangeIntent(target, 'assign_week', week=week)
     if text in ('바뀐 계획으로 다시 조정해 줘', '바뀐 계획으로 다시 조정해줘', '계획 다시 조정해줘', '계획 다시 조정해 줘'):
         return RefreshIntent()
-    if text in ('이번 주 계획 조정해줘', '이번 주 계획 조정해 줘', '계획 바꿔줘', '계획 바꿔 줘'):
+    if text in ('이번 주 계획 조정해줘', '이번 주 계획 조정해 줘', '계획 바꿔줘', '계획 바꿔 줘', '계획 조정해줘', '계획 조정해 줘', '계획 조정해 줘요', '계획을 조정해 줘'):
         return RefreshIntent(False)
     task = parse_task_turn(message, today)
     if isinstance(task, TaskReport) and task.kind == 'postpone_request':

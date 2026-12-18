@@ -90,3 +90,10 @@ PR 준비: 작업을 별도 브랜치에 정리하고 `git status --short`, `git
 - `docs/qa-03-ai-evaluation.md`에 공식 평가 항목별 근거, 미검증 항목, 실행 방법을 정리했다.
 - 기존 smoke를 유지하며 `scripts/evaluate_ai.py`에서 확장 시나리오를 별도 프로세스와 임시 DB로 반복한다. Real은 명시적으로 선택하고 전체 호출 수를 제한한다. 토큰/지연 시간은 응답 메타데이터만 기록한다. 실제 요율과 usage가 없으면 비용은 추정하지 않는다.
 - 이전 문서의 미연동 설명은 각 B2-03~08 연동 이후 현재 코드와 맞춰 읽는다. 실제 배포 활성화 여부는 팀 검증 후 결정한다.
+
+## AI 통합 피드백 반영
+
+- 통합 설정(`ENABLE_INTEGRATED_CHAT=true`)에서 학기 날짜 추정, 학기 종료일 기준 목표 기한, 주차별 가용 시간 질문 및 자동 계획 재개를 지원한다. 확정되지 않은 주차와 0분을 구분하며 기존 목표·계획 승인 계약은 유지한다.
+- 학기 회고 화면의 버튼은 선택한 학기 ID를 전달한다. 학기 이름도 지원하며 이름 중복 시 ID를 확인한다. 기존 학기 집계의 읽기 전용 요약이며 별도 회고 레코드나 보상을 생성하지 않는다. 주간 narrative 저장과 기억 서비스는 기존 연동을 재사용한다.
+- 새 DB 마이그레이션 없음. 앞선 PR들의 기존 마이그레이션 적용 및 배포 환경 플래그는 서비스 백엔드 담당자와 확인한다.
+- `python -m pytest tests/agents/test_onboarding_feedback.py tests/agents/test_semester_setting.py tests/test_integration_feedback.py tests/test_integrated_chat.py -v` 후 전체 pytest, 기존 mock smoke, 확장 Mock/Real 평가 및 프론트 타입 검사/빌드를 진행한다.

@@ -98,9 +98,17 @@ export function Patterns() {
   if (memories.isPending) return <Faint>불러오는 중…</Faint>;
   if (memories.isError) return <Faint>패턴을 불러오지 못했어요.</Faint>;
   const patterns = memories.data.filter((x) => x.kind === "inferred" && x.status === "active");
-  if (patterns.length === 0) return <Faint>아직 판단할 기록이 충분하지 않아요.</Faint>;
+  const stated = memories.data.filter((x) => x.kind === "stated" && x.status === "active");
   return (
-    <ul className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
+      {stated.length > 0 && <>
+        <p className="text-[12.5px] font-medium text-muted">내가 알려 준 선호 (현재 활성 기억)</p>
+        <ul className="flex flex-col gap-1">
+          {stated.map((x) => <li key={x.id} className="[overflow-wrap:anywhere]">{x.content}</li>)}
+        </ul>
+      </>}
+      <p className="text-[12.5px] font-medium text-muted">기록에서 추론한 패턴</p>
+      {patterns.length === 0 ? <Faint>아직 판단할 기록이 충분하지 않아요.</Faint> : <ul className="flex flex-col gap-2">
       {patterns.map((x) => (
         <li key={x.id} className="[overflow-wrap:anywhere]">
           <span
@@ -115,6 +123,7 @@ export function Patterns() {
           {x.sample_size ? <span className="text-[12.5px] text-muted"> · 기록 {x.sample_size}개 기준</span> : null}
         </li>
       ))}
-    </ul>
+      </ul>}
+    </div>
   );
 }

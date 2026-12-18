@@ -223,7 +223,7 @@ async def journey(app, settings, *, qa=False, quiet=False, marks=None, turns=Non
         require(await request('GET', '/rewards') == after, '회고 보상 중복 지급')
         mark('Reflector / 회고 근거 / 저장 / 후속 대화 / 중복 보상 방지')
         if qa:
-            from qa_scenarios import extra_cases
+            from qa_scenarios import extra_cases, feedback_cases
             async def inspect_candidates():
                 from app.db.session import SessionLocal
                 from app.services.conversation_service import get_agent_state
@@ -233,6 +233,7 @@ async def journey(app, settings, *, qa=False, quiet=False, marks=None, turns=Non
                 return ChatAgentState.from_storage(snapshot.agent_state).goal_context.state.candidates
             await extra_cases(request, send, card, require, today, monday, mark,
                               inspect_candidates=inspect_candidates if settings.ai_mode == 'real' else None)
+            await feedback_cases(request,auth,card,require,today,monday,mark,quiet=quiet,turns=turns)
 
 
 def main():

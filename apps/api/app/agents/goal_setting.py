@@ -228,6 +228,7 @@ class GoalSettingService:
 
     def __init__(self, llm: GoalSettingLLM):
         self.llm = llm
+        self.semester_context = None
 
     def run(
         self,
@@ -249,6 +250,7 @@ class GoalSettingService:
                 message, state, reference_date=reference_date,
                 previous_question=previous_question,
                 clarification_history=clarification_history,
+                semester_context=self.semester_context,
             )
         except (TypeError, ValueError):
             return _error(AgentErrorCode.INVALID_USER_CONTEXT)

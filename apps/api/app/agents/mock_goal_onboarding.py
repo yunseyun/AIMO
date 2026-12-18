@@ -23,9 +23,11 @@ class MockGoalOnboardingLLM:
                 route = "general"
             return json.dumps({"route": route})
         state = GoalSettingState.model_validate_json(json.dumps(payload["previous_state"]))
-        if len(state.candidates) > 1:
-            return GoalClarificationResponse(content="Mock은 한 목표씩 입력해 주세요.", state=state).model_dump_json()
-        candidate = state.candidates[0] if state.candidates else GoalCandidate(candidate_id="mock-goal-1")
+        previous = payload.get("previous_question") or {}
+        target = previous.get("candidate_id")
+        if len(state.candidates) > 1 and not target:
+            return GoalClarificationResponse(content="수정할 목표 번호를 알려 주세요.", state=state).model_dump_json()
+        candidate = next((c for c in state.candidates if c.candidate_id==target), None) or (state.candidates[0] if state.candidates else GoalCandidate(candidate_id="mock-goal-1"))
         match = re.fullmatch(r"(목표|완료 기준|기한)\s*[:：]\s*(.+)", message)
         mapping = {"목표": "title", "완료 기준": "completion_criteria", "기한": "deadline"}
         corrections = []
@@ -50,7 +52,7 @@ class MockGoalOnboardingLLM:
             if answered and changed:
                 corrections.append(GoalCorrection(candidate_id=candidate.candidate_id, field=field, evidence=message))
             candidate = GoalCandidate.model_validate({**candidate.model_dump(), **update})
-        state = GoalSettingState(candidates=[candidate])
+        state = GoalSettingState(candidates=[candidate if c.candidate_id==candidate.candidate_id else c for c in state.candidates] or [candidate])
         missing = candidate.required_missing_fields()
         if missing:
             return GoalQuestionResponse(content="필수 정보를 알려 주세요.", state=state,
