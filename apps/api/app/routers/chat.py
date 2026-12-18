@@ -271,7 +271,7 @@ async def chat(
 
     if resumed is not None and state_version != resumed[0]:
         from app.errors import ConflictError
-        raise ConflictError('가용 시간은 기록했지만 대화가 변경됐어요. 계획을 다시 생성해 주세요.')
+        raise ConflictError('가용 시간을 확인하는 중 대화가 변경됐어요. 계획을 다시 생성해 주세요.')
 
     if conversation_id is not None:
 
@@ -310,7 +310,7 @@ async def chat(
             sid = current.id if current else None
             if resumed is not None and sid != state.goal_semester_id:
                 from app.errors import ConflictError
-                raise ConflictError('가용 시간은 기록했지만 학기가 변경됐어요. 최신 학기를 확인해 주세요.')
+                raise ConflictError('가용 시간을 확인하는 중 학기가 변경됐어요. 최신 학기를 확인해 주세요.')
             if sid is None or state.goal_semester_id not in (None, sid) or (
                 state.goal_semester_id is None and bool(state.goal_context.state.candidates) and state.goal_draft is None
             ) or (
@@ -356,7 +356,7 @@ async def chat(
             inputs = planning_input(snapshot) if snapshot else None
             # 목표 해석의 날짜는 실제 오늘, Planner의 날짜는 미래 학기 시작일 이상.
             # 확정 전 초안이 새 학기/변경된 맥락에서 오래되었으면 재검토가 필요하다.
-            from app.agents.onboarding_feedback import contextual_goal_turn, ready, plan_retry, missing_week, availability_question
+            from app.agents.onboarding_feedback import contextual_goal_turn, prefer_weekly_capacity, ready, plan_retry, missing_week, availability_question
             if followup_enabled and current is not None:
                 agent.goal_service.semester_context = {'name':current.name,'start_date':current.start_date.isoformat(),'end_date':current.end_date.isoformat()}
             direct = contextual_goal_turn(data.message,state.goal_context,current,today) if followup_enabled else None
@@ -374,11 +374,18 @@ async def chat(
                     pending_plan_stale=(state.goal_draft is not None and state.goal_draft.snapshot != snapshot),
                 )
             if isinstance(response, MessageResponse):
+                # In the integrated flow a model's optional per-goal time question
+                # must not block DB-backed weekly availability and draft creation.
+                if (followup_enabled and snapshot is not None and direct is None
+                    and getattr(goal_context.previous_question, 'content', None) == response.content):
+                    capacity = prefer_weekly_capacity(goal_context)
+                    if capacity is not None:
+                        response, goal_context = capacity
                 try:
                     draft = None
                     waiting_week = None
                     missing = missing_week(snapshot) if followup_enabled and goal_context.draft_presented else None
-                    prefix = (resumed[1]+' ' if resumed else '') + (response.content+' ' if direct is not None and response.content.startswith('목표 기한을') else '')
+                    prefix = (resumed[1]+' ' if resumed else '') + (response.content+' ' if direct is not None and response.content.startswith(('목표 기한을', '목표에 참고할')) else '')
                     past = [c for c in goal_context.state.candidates if c.deadline is not None and snapshot and c.deadline < snapshot.reference_date] if followup_enabled and goal_context.draft_presented else []
                     if past:
                         response = MessageResponse(content='계획 시작일 '+str(snapshot.reference_date)+'보다 이른 기한이 있어요: '+', '.join(f'{c.title} ({c.deadline})' for c in past)+'. 목표 번호 또는 제목과 새 기한을 알려주세요. 목표 정보는 유지했고 아직 저장하지 않았어요.')
