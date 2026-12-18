@@ -69,6 +69,7 @@ export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
       </div>
       {p.reason ? <p className="mt-1 text-[13px] text-muted [overflow-wrap:anywhere]">{p.reason}</p> : null}
 
+      <p className="mt-2 text-[12px] text-muted">{p.week_start} 시작 주간 · 실제 가용 시간 {p.impact.current.available_minutes === null ? "미확정" : formatMinutes(p.impact.current.available_minutes)}</p>
       <ImpactTable current={p.impact.current} after={p.impact.after_proposal} status={p.status} />
 
       <h3 className="mt-3 text-[13px] font-bold">바꿀 작업</h3>
@@ -87,10 +88,10 @@ export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
 
       {p.status === "pending" && !staleVersion ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => decide("approve")} disabled={busy} className={btn.primary}>
+          <button type="button" onClick={() => decide("approve")} disabled={busy || chatBusy} className={btn.primary}>
             {pendingAction === "approve" ? "반영하는 중…" : "이대로 바꿔줘"}
           </button>
-          <button type="button" onClick={() => decide("reject")} disabled={busy} className={btn.ghost}>
+          <button type="button" onClick={() => decide("reject")} disabled={busy || chatBusy} className={btn.ghost}>
             {pendingAction === "reject" ? "처리하는 중…" : "그대로 둘게"}
           </button>
         </div>
@@ -99,7 +100,7 @@ export function ReplanCard({ proposalId, onAsk, chatBusy }: ReplanCardProps) {
       <Result
         proposal={p}
         onRevert={() => decide("revert")}
-        reverting={pendingAction === "revert"}
+        reverting={pendingAction === "revert" || chatBusy}
         revertBlocked={revertBlocked}
       />
       {notice ? (
@@ -161,7 +162,7 @@ function ImpactTable({ current, after, status }: { current: LoadFigures; after: 
           <th scope="col" className="py-1 pr-2 text-left font-normal">
             <span className="sr-only">시점</span>
           </th>
-          <th scope="col" className="px-1 py-1 text-right font-normal whitespace-nowrap">쓸 수 있는 시간</th>
+          <th scope="col" className="px-1 py-1 text-right font-normal whitespace-nowrap">여유 제외 시간</th>
           <th scope="col" className="px-1 py-1 text-right font-normal whitespace-nowrap">남은 작업</th>
           <th scope="col" className="py-1 pl-1 text-right font-normal whitespace-nowrap">초과</th>
         </tr>
@@ -205,7 +206,7 @@ function AfterNote({ after }: { after: LoadFigures }) {
 export function changeLabel(change: ProposalChange, task: Task | undefined, status: ProposalStatus): string {
   switch (change.action) {
     case "postpone":
-      return "다음으로 미루기";
+      return "미배정으로 보류";
     case "set_minutes":
       // 승인 전에는 지금 예상 시간과 비교해 보여준다. 반영 후에는 작업 값이 이미 바뀌어 있어 새 값만 쓴다.
       return status === "pending" && task

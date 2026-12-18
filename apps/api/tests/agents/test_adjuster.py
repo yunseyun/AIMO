@@ -45,3 +45,8 @@ def test_no_model_call_when_no_overload_or_not_enough_eligible():
         llm = FakeLLM('{"task_ids":[2]}')
         assert recommend(ctx, '조정해줘', llm).task_ids is None
         assert not llm.messages
+
+
+def test_near_deadline_is_protected_if_other_work_can_cover_excess():
+    assert recommend(context(), '이번 주 시간 줄었어', FakeLLM('{"task_ids":[1]}')).task_ids is None
+    assert recommend(context(), '이번 주 시간 줄었어', FakeLLM('{"task_ids":[2]}')).task_ids == (2,)

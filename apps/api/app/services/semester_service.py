@@ -58,8 +58,11 @@ async def _update_semester_locked(db: AsyncSession, user_id: str, semester: Seme
                 "task_ids": [t.id for t in outside],
             },
         )
+    range_changed = (start, end) != (semester.start_date, semester.end_date)
     for field, value in changes.items():
         setattr(semester, field, value)
+    if range_changed:
+        await user_repository.bump_plan_version(db, user_id)
     await db.flush()
     return semester
 
