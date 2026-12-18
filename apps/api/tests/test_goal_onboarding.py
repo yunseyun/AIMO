@@ -198,3 +198,78 @@ async def test_explicit_revision_disables_previous_card(api, monkeypatch):
     assert r.status_code == 409, r.text
     r = await send(api, cid, "목표: 토익 900점")
     assert r["ui_blocks"][0]["ref"]["draft_id"] != card["draft_id"]
+
+
+async def test_coach_answers_survive_automatic_planner_failure(api, session_factory, monkeypatch):
+    from app.agents.planner import PlannerService
+    from app.agents.schemas import ErrorResponse
+
+    enable(monkeypatch)
+    start = await api.post('/chat/start', headers=auth(USER_A), json={'request_id': str(uuid4())})
+    assert start.status_code == 200, start.text
+    cid = start.json()['conversation_id']
+    for text in ('학기 이름: 겨울방학', '시작일 2026-12-21', '종료일 2027-02-28'):
+        r = await send(api, cid, text)
+    r = await api.post('/chat', headers=auth(USER_A), json={
+        'conversation_id': cid, 'message': '확정', 'action': {
+            'type': 'confirm_semester_draft', 'draft_id': r['ui_blocks'][0]['ref']['draft_id'],
+        },
+    })
+    assert r.status_code == 200, r.text
+    for text in ('2026-12-21 가용 시간: 480분', '2026-12-28 가용 시간: 480분',
+                 '목표: 토익 850점', '완료 기준: 공식 성적표 850점 이상'):
+        await send(api, cid, text)
+    with monkeypatch.context() as patch:
+        patch.setattr(PlannerService, 'run_with_adjustment', lambda *a, **kw: ErrorResponse(
+            code='LLM_REQUEST_ERROR', message='test planner failure'))
+        failed = await send(api, cid, '기한: 미정')
+    assert '계획 생성에 실패' in failed['content']
+    assert failed['ui_blocks'] == []
+    async with session_factory() as db:
+        state = ChatAgentState.from_storage((await conversation_service.get_agent_state(db, USER_A, cid)).agent_state)
+        candidate = state.goal_context.state.candidates[0]
+        assert candidate.title == '토익 850점'
+        assert candidate.deadline_status == 'undecided'
+        assert state.goal_draft is None and state.goal_context.pending_plan is None
+        assert not (await db.execute(select(Goal))).scalars().all()
+    regenerated = await send(api, cid, '계획 다시 생성')
+    card = regenerated['ui_blocks'][0]['ref']
+    assert card['confirmable'] and card['goals'][0]['deadline'] is None
+    r = await api.post('/chat', headers=auth(USER_A), json=confirm(cid, card['draft_id']))
+    assert r.status_code == 200, r.text
+    async with session_factory() as db:
+        assert len((await db.execute(select(Goal))).scalars().all()) == 1
+
+
+async def test_changed_plan_version_does_not_reissue_old_card_on_text_approval(api, session_factory, monkeypatch):
+    cid, card = await prepare(api, monkeypatch)
+    # Outside the two planning weeks: only the global plan version changes.
+    r = await api.put('/availability', headers=auth(USER_A), json={
+        'week_start': '2027-01-11', 'available_minutes': 240, 'source': 'user',
+    })
+    assert r.status_code == 200, r.text
+    response = await send(api, cid, '이대로 확정할게')
+    assert response['ui_blocks'] == []
+    assert '계획 다시 생성' in response['content']
+    async with session_factory() as db:
+        state = ChatAgentState.from_storage((await conversation_service.get_agent_state(db, USER_A, cid)).agent_state)
+        assert state.goal_draft is None and state.goal_context.pending_plan is None
+        assert state.goal_context.state.candidates[0].title == '토익 850점'
+        assert (await db.get(OnboardingDraft, card['draft_id'])).status == 'superseded'
+        assert not (await db.execute(select(Goal))).scalars().all()
+    r = await api.post('/chat', headers=auth(USER_A), json=confirm(cid, card['draft_id']))
+    assert r.status_code == 409, r.text
+    new = (await send(api, cid, '계획 다시 생성'))['ui_blocks'][0]['ref']
+    assert new['draft_id'] != card['draft_id'] and new['confirmable']
+
+
+async def test_explicit_regeneration_after_plan_version_change_creates_fresh_card(api, monkeypatch):
+    cid, card = await prepare(api, monkeypatch)
+    r = await api.put('/availability', headers=auth(USER_A), json={
+        'week_start': '2027-01-11', 'available_minutes': 240, 'source': 'user',
+    })
+    assert r.status_code == 200, r.text
+    new = (await send(api, cid, '계획 다시 생성'))['ui_blocks'][0]['ref']
+    assert new['draft_id'] != card['draft_id'] and new['confirmable']
+    r = await api.post('/chat', headers=auth(USER_A), json=confirm(cid, new['draft_id']))
+    assert r.status_code == 200, r.text
