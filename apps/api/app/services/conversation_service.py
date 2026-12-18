@@ -708,12 +708,19 @@ async def accept_onboarding_availability(db, user_id, conversation_id, message, 
     confirmed value using an ambiguous bare duration.
     """
     from app.agents.chat_state import ChatAgentState
-    from app.agents.onboarding_feedback import bare_minutes, missing_week, ready
+    from app.agents.onboarding_feedback import duration_answer, accepts_suggested_availability, goal_duration_text, missing_week, ready
     from app.agents.chat_availability import explicit_availability
     from app.services import goal_onboarding_service, planning_service
     explicit = explicit_availability(message, today)
-    bare = bare_minutes(message)
-    if conversation_id is None or (explicit is None and bare is None):
+    bare, issue = duration_answer(message)
+    scoped = goal_duration_text(message)
+    if scoped is not None:
+        goal_minutes, goal_issue = duration_answer(scoped)
+        if goal_minutes is not None or goal_issue is not None:
+            issue = ('목표별 참고 시간과 전체 가용 시간은 달라요. 이 주에 모든 목표에 사용할 주간 전체 시간을 알려주세요. '
+                     + (goal_issue or f'전체 시간도 {goal_minutes}분이라면 그렇게 다시 알려주세요.'))
+    suggested = accepts_suggested_availability(message)
+    if conversation_id is None or (explicit is None and bare is None and issue is None and not suggested):
         return None
     async with db.begin():
         await user_repository.lock_user(db, user_id)
@@ -737,7 +744,11 @@ async def accept_onboarding_availability(db, user_id, conversation_id, message, 
             return conv.state_version, f'{week} 주의 이미 확정된 가용 시간 {row.available_minutes}분을 사용했어요. 변경하려면 날짜를 지정해 다시 입력해 주세요.'
         if missing_week(snap) != row:
             return None
-        minutes = explicit[1] if explicit is not None else bare
+        if issue is not None:
+            return conv.state_version, issue
+        if suggested and (row.available_minutes is None or not 0 <= row.available_minutes <= 10080):
+            return conv.state_version, '아직 이 주에 사용할 수 있는 제안 시간이 없어요. 주간 시간을 직접 알려주세요.'
+        minutes = explicit[1] if explicit is not None else row.available_minutes if suggested else bare
         await planning_service.set_availability_locked(db, user_id, week, minutes, 'chat')
         return conv.state_version, f'{week} 주의 가용 시간 {minutes}분을 확정했어요.'
 

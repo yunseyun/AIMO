@@ -47,6 +47,63 @@ def explicit_dates(message: str) -> list[date]:
     return values
 
 
+def _explicit_fields(message: str, state: SemesterCollection) -> SemesterFields | None:
+    """명시적이며 모호하지 않은 날짜 범위/필드는 모델 대신 서버에서 수집한다."""
+    matches = list(_DATE.finditer(message))
+    dates = explicit_dates(message)
+    if not dates:
+        # The user can provide the dates first and a standard semester name later.
+        text = message.strip()
+        if not state.name and (state.start_date or state.end_date) and re.fullmatch(
+            r"(?:20\d{2}\s*년?\s*)?(?:겨울\s*방학|여름\s*방학|[12]\s*학기)", text
+        ):
+            return SemesterFields(name=text)
+        return None
+    if len(matches) != len(dates):
+        return None
+    if len(dates) == 2:
+        first, second = matches
+        prefix = message[:first.start()].strip(" \t,，")
+        separator = message[first.end():second.start()].strip()
+        suffix = message[second.end():].strip()
+        if separator not in ("부터", "~", "～", "∼", "-", "–", "—") or suffix not in ("", "까지", "."):
+            return None
+        name = None
+        if prefix:
+            # 임의의 문장을 학기명으로 저장하지 않는다. 명시된 이름 또는 일반적인 학기명만.
+            label = re.fullmatch(r"(?:학기\s*이름|이름)\s*[:：]\s*(.{1,100})", prefix)
+            standard = re.fullmatch(r"(?:20\d{2}\s*년?\s*)?(?:겨울\s*방학|여름\s*방학|[12]\s*학기)", prefix)
+            if label:
+                name = label[1].strip()
+                if re.search(r"[?？;；\n\"“”]|말고|아니라|예를 들어|하지 마|라고", name):
+                    return None
+            elif standard:
+                name = prefix
+            else:
+                return None
+        return SemesterFields(name=name, start_date=dates[0], end_date=dates[1])
+
+    if len(dates) == 1:
+        match = matches[0]
+        prefix = message[:match.start()].strip()
+        suffix = message[match.end():].strip()
+        if prefix in ("시작일", "시작일:", "시작일：", "시작", "시작:", "시작：") and suffix in ("", "부터", "."):
+            return SemesterFields(start_date=dates[0])
+        if prefix in ("종료일", "종료일:", "종료일：", "종료", "종료:", "종료：") and suffix in ("", "까지", "."):
+            return SemesterFields(end_date=dates[0])
+        if not prefix:
+            if suffix == "부터":
+                return SemesterFields(start_date=dates[0])
+            if suffix == "까지":
+                return SemesterFields(end_date=dates[0])
+            if suffix in ("", "."):
+                if state.start_date is not None and state.end_date is None:
+                    return SemesterFields(end_date=dates[0])
+                if state.start_date is None and state.end_date is not None:
+                    return SemesterFields(start_date=dates[0])
+    return None
+
+
 def mock_extract(message: str, state: SemesterCollection) -> SemesterFields:
     """Mock은 명시적인 이름/날짜 예시만 처리한다. 실제 모델을 호출하지 않는다."""
     values = explicit_dates(message)
@@ -68,6 +125,9 @@ def mock_extract(message: str, state: SemesterCollection) -> SemesterFields:
 
 
 def extract(message: str, state: SemesterCollection, llm: SemesterLLM | None) -> SemesterFields:
+    explicit = _explicit_fields(message, state)
+    if explicit is not None:
+        return explicit
     if llm is None:
         return mock_extract(message, state)
     prompt = (
