@@ -84,7 +84,7 @@ export function WeeklyReport() {
 
       <button
         type="button"
-        onClick={() => chat.ask(offset === 0 ? "이번 주 회고하기" : `${formatMonthDay(week!)} 주 회고하기`)}
+        onClick={() => chat.ask(offset === 0 ? "이번 주 회고하기" : `${week!} 주 회고하기`)}
         disabled={chat.disabled || !week}
         className={cn(btn.outline, "w-full py-2.5")}
       >
@@ -137,6 +137,7 @@ function factLine({ metrics: m }: WeeklyReview): string {
 
 function ReviewDetail({ review }: { review: WeeklyReview }) {
   const { references } = review;
+  const fullNarrative = review.narrative?.includes("\n\n1. 한 줄 요약\n") ?? false;
   const items = useQueries({
     queries: references.map((r) => ({
       queryKey: [...queryKeys.tasks.detail(r.task_id), "review", r.event_id],
@@ -156,8 +157,8 @@ function ReviewDetail({ review }: { review: WeeklyReview }) {
 
   return (
     <ol className="flex flex-col gap-3">
-      <Item n={1} title="이번 주 한 줄 요약">
-        <p className="[overflow-wrap:anywhere]">{review.narrative ?? factLine(review)}</p>
+      <Item n={1} title={fullNarrative ? "AI 회고 · 생성 시점 기준" : "이번 주 한 줄 요약"}>
+        <p className="whitespace-pre-line [overflow-wrap:anywhere]">{review.narrative ?? factLine(review)}</p>
       </Item>
 
       <Item n={2} title="실제로 쌓인 결과">
@@ -175,6 +176,7 @@ function ReviewDetail({ review }: { review: WeeklyReview }) {
         <GoalStages />
       </Item>
 
+      {!fullNarrative && <>
       <Item n={3} title="막혔던 지점과 맥락">
         {reasons.length > 0 ? (
           <ul className="flex flex-col gap-1.5">
@@ -190,12 +192,14 @@ function ReviewDetail({ review }: { review: WeeklyReview }) {
       </Item>
 
       <Item n={4} title="AI가 발견한 패턴">
+        <Faint>현재 저장된 패턴 (회고 생성 시점과 다를 수 있어요).</Faint>
         <Patterns />
       </Item>
 
       <Item n={5} title="다음 주 한 가지 제안">
         <Faint>아래 [AI와 회고하기]에서 이야기하며 함께 정해요.</Faint>
       </Item>
+      </>}
     </ol>
   );
 }

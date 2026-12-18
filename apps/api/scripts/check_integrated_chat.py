@@ -197,6 +197,20 @@ async def journey(app, settings):
         require(not await request('GET', '/memories'), '기억 삭제 실패')
         print('[PASS] Learner / 동의 / 저장 / 중복 방지 / 끄기 / 삭제')
 
+        before = await request('GET', '/rewards')
+        ref = card(await send('이번 주 나 어땠어?'), 'review_panel')
+        require(ref['week_start'] == str(monday), '회고 주차 불일치')
+        report = await request('GET', f'/reviews/weekly?week={monday}')
+        require(report['metrics']['completed_task_count'] == 1 and report['narrative'], '회고 수치/서술 누락')
+        require(any(r['task_id'] == tid for r in report['references']), '회고 근거 누락')
+        require('달성 확인' in report['narrative'], '목표 달성 근거 누락')
+        after = await request('GET', '/rewards')
+        require(after['acorns'] == before['acorns'] + 3, '회고 보상 불일치')
+        require(card(await send('회고 근거 알려줘'), 'review_panel') == ref, '회고 후속 대화 주차 불일치')
+        require(await request('POST', '/reviews/weekly', json={'week_start': str(monday)}) == report, '회고 중복 생성')
+        require(await request('GET', '/rewards') == after, '회고 보상 중복 지급')
+        print('[PASS] Reflector / 회고 근거 / 저장 / 후속 대화 / 중복 보상 방지')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

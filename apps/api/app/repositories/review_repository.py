@@ -51,3 +51,32 @@ async def count_completion(db: AsyncSession, user_id: str, semester_id: int) -> 
 async def add(db: AsyncSession, review: WeeklyReview) -> None:
     db.add(review)
     await db.flush()
+
+
+async def list_evidence(db, user_id, event_ids):
+    """Only events owned by this user; include current goal/milestone labels explicitly."""
+    if not event_ids:
+        return []
+    stmt = (select(ProgressEvent, Task, Goal, Milestone)
+            .join(Task, ProgressEvent.task_id == Task.id).join(Goal, Task.goal_id == Goal.id)
+            .outerjoin(Milestone, (Milestone.id == Task.milestone_id) & (Milestone.goal_id == Goal.id))
+            .where(Goal.user_id == user_id, ProgressEvent.id.in_(event_ids)).order_by(ProgressEvent.id))
+    return (await db.execute(stmt)).all()
+
+
+async def list_achievements(db, user_id, start, end):
+    goals = (await db.execute(select(Goal).where(Goal.user_id == user_id, Goal.status == 'done',
+        Goal.archived_at.is_(None), Goal.completed_at >= start, Goal.completed_at < end).order_by(Goal.id))).scalars().all()
+    milestones = (await db.execute(select(Milestone).join(Goal, Milestone.goal_id == Goal.id)
+        .where(Goal.user_id == user_id, Goal.archived_at.is_(None), Milestone.archived_at.is_(None),
+               Milestone.status == 'done', Milestone.completed_at >= start, Milestone.completed_at < end)
+        .order_by(Milestone.id))).scalars().all()
+    return goals, milestones
+
+
+async def list_change_ids(db, user_id, start, end):
+    from app.models import ChangeLog, ChangeProposal
+    stmt = (select(ChangeLog.id).join(ChangeProposal, ChangeLog.proposal_id == ChangeProposal.id)
+            .where(ChangeProposal.user_id == user_id, ChangeLog.created_at >= start, ChangeLog.created_at < end)
+            .order_by(ChangeLog.id).limit(30))
+    return tuple((await db.execute(stmt)).scalars().all())

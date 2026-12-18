@@ -692,6 +692,74 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
         return msg
 
 
+async def review_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
+                           user_content: str, intent, today, settings) -> Message:
+    from datetime import date
+    from app.agents.reflector import followup_text
+    from app.services import reflector_service, review_service
+    from app.repositories import review_repository
+
+    async def conversation_context():
+        if conversation_id is None:
+            return None, None, None
+        conv = await _owned(db, user_id, conversation_id)
+        recent = await conversation_repository.list_messages(db, conv.id, limit=1)
+        return conv, conv.state_version, recent[-1] if recent else None
+
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        _, expected_version, recent = await conversation_context()
+        expected_message = recent.id if recent else None
+        week = intent.week
+        if intent.action == 'followup' and week is None and recent is not None and recent.role == 'assistant':
+            cards = [b for b in recent.ui_blocks if b.get('type') == 'review_panel']
+            if len(cards) == 1:
+                try:
+                    week = date.fromisoformat(cards[0]['ref']['week_start'])
+                except (KeyError, ValueError, TypeError):
+                    week = None
+        snap = (await reflector_service.snapshot_locked(db, user_id, week, today)
+                if intent.action == 'generate' else None)
+    narrative = await reflector_service.generate(snap, settings) if snap else None
+    db.expire_all()
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        conv, version, recent = await conversation_context()
+        if version != expected_version or (recent.id if recent else None) != expected_message:
+            raise ConflictError('회고 생성 중 대화가 변경됐어요. 다시 요청해 주세요.')
+        blocks = []
+        if snap:
+            review, _ = await reflector_service.finish_locked(db, user_id, snap, narrative, today)
+            content = review.narrative or review_service.NO_RECORDS
+            content += '\n\n저장된 회고는 생성 시점 기준이에요. 회고 근거 알려줘 또는 회고 기준 다음 주 뭐부터 할까라고 이어서 물어보세요.'
+            blocks = [UiBlock(type='review_panel', ref={'week_start': snap.week.isoformat()})]
+        elif intent.action == 'followup' and week is not None:
+            reflector_service.validate_week(week, today)
+            row = await review_repository.get_by_week(db, user_id, week)
+            if row is None or row.narrative is None:
+                content = '해당 주에 저장된 회고 서술이 없어요. 먼저 회고하기를 요청해 주세요.'
+            else:
+                content = followup_text(row.narrative, intent.section)
+                if intent.section == 'basis':
+                    refs = ', '.join(f"작업 #{r['task_id']}/기록 #{r['event_id']}" for r in row.references[:30])
+                    content += '\n\n집계 기준 참조: ' + (refs or '없음')
+                    if len(row.references) > 30:
+                        content += ' (나머지는 저장된 회고의 references에서 확인할 수 있어요.)'
+                    content += '\n사유·달성·변경의 추가 근거는 위 회고에 표시된 ID를 참고해 주세요.'
+                blocks = [UiBlock(type='review_panel', ref={'week_start': week.isoformat()})]
+        else:
+            content = ('회고할 주를 알려주세요. 이번 주 회고하기, 지난주 회고하기 또는 '
+                       '2026-12-14 주 회고하기처럼 연도를 포함한 월요일 날짜를 사용할 수 있어요. 미래 주의 회고는 만들지 않아요.')
+        if conv is None:
+            conv = Conversation(user_id=user_id)
+            await conversation_repository.add(db, conv)
+            conv.state_version = 1
+        elif not await conversation_repository.update_agent_state(db, user_id, conv.id, deepcopy(conv.agent_state), conv.state_version):
+            raise ConflictError('대화 상태가 변경되었습니다. 다시 시도해 주세요.')
+        await _add_message(db, conv, MessageCreate(role='user', content=user_content))
+        return await _add_message(db, conv, MessageCreate(role='assistant', content=content, ui_blocks=blocks))
+
+
 async def memory_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
                            user_content: str, intent) -> Message:
     """사용자 명시 요청에 한해 기억과 대화 기록을 원자적으로 처리한다."""
