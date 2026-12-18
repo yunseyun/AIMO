@@ -118,6 +118,24 @@ async def chat(
             return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                                 content=saved.content, ui_blocks=saved.ui_blocks)
 
+    # S-03의 명시적 실행 기록 + 가용 시간 복합 발화는 두 사실을 함께 기록하고
+    # 최신 부하를 기준으로 조정안만 생성한다. 두 기능이 모두 켜져 있어야 한다.
+    if settings.enable_task_chat and settings.enable_replan_chat and not onboarding_field:
+        from app.agents.task_chat import parse_progress_availability
+        today = today_kst()
+        compound = parse_progress_availability(data.message, today)
+        if compound is not None:
+            report, availability = compound
+            try:
+                saved = await conversation_service.task_chat_turn(
+                    db, user_id, conversation_id, user_content=data.message, intent=report,
+                    today=today, availability_intent=availability, followup_enabled=followup_enabled,
+                )
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="복합 실행 기록 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
+
     # 재계획 요청은 미루기 작업 보고 및 목표 라우팅보다 먼저 처리한다.
     if settings.enable_replan_chat and not onboarding_field:
         from app.agents.replan_chat import parse_replan_turn
@@ -153,13 +171,27 @@ async def chat(
 
     # 명시적 작업 보고는 LLM의 자유 텍스트 쓰기 도구가 아닌 서버의 제한된 경로로 처리한다.
     if settings.enable_task_chat and not onboarding_field:
-        from app.agents.task_chat import parse_task_turn
-        intent = parse_task_turn(data.message, today_kst())
+        from app.agents.task_chat import parse_task_turn, needs_progress_clarification, TaskClarification
+        today = today_kst()
+        intent = parse_task_turn(data.message, today)
+        if intent is None and needs_progress_clarification(data.message):
+            suggestion = None
+            if settings.ai_mode.strip().lower() == 'real':
+                from app.agents.progress_interpreter import suggest_report
+                from app.agents.planner import BazePlannerLLM, InvalidPlannerLLMResponse
+                try:
+                    # 대화 소유권 확인 후 모델 호출. 어떤 모델 후보도 자동 저장하지 않는다.
+                    if conversation_id is not None:
+                        await conversation_service.get_agent_state(db, user_id, conversation_id)
+                    suggestion = await run_sync_agent(suggest_report, data.message, today, BazePlannerLLM())
+                except (LLMError, InvalidPlannerLLMResponse):
+                    pass
+            intent = TaskClarification(suggestion)
         if intent is not None:
             try:
                 saved = await conversation_service.task_chat_turn(
                     db, user_id, conversation_id, user_content=data.message, intent=intent,
-                    followup_enabled=followup_enabled,
+                    followup_enabled=followup_enabled, today=today,
                 )
             except SQLAlchemyError:
                 raise HTTPException(status_code=500, detail="작업 기록 중 오류가 발생했습니다.") from None

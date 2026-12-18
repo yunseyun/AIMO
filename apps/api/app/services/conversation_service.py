@@ -537,19 +537,102 @@ async def revise_goal_draft(
         return msg
 
 
-async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
-                         user_content: str, intent, followup_enabled: bool = False) -> Message:
-    """작업 조회/보고와 메시지를 하나의 트랜잭션에서 처리한다.
-
-    대상은 서버가 조회한 본인 작업으로 제한. 재계획 및 추정 진행률은 기록하지 않는다.
+async def _prepare_task_report_locked(db, user_id, conv, tasks, intent, today):
+    """반드시 서버 후보에서 대상을 다시 확인하고 기존 B1 기록 서비스를 호출한다.
+    반환 마지막 값은 명확하게 처리된 보고인지 여부(중복 보고 포함)다.
     """
     import re
-    from app.agents.task_chat import TaskQuery, TaskReport, normalized_target, task_block, task_ref
-    from app.repositories import task_repository
+    from app.agents.task_chat import normalized_target, matches_title, is_deictic_target, task_block, task_ref
+    from app.repositories import progress_repository
     from app.services import progress_service, reward_service
 
-    if not isinstance(intent, (TaskQuery, TaskReport)):
+    target = normalized_target(intent.target)
+    if is_deictic_target(target):
+        recent = await conversation_repository.list_messages(db, conv.id, limit=1)
+        ref = (task_ref(recent[-1].ui_blocks) if recent and recent[-1].role == 'assistant'
+               and not recent[-1].content.startswith('어떤 작업인지 정확히 확인') else None)
+        matched = [t for t in tasks if t.id == ref]
+    elif re.fullmatch(r'작업\s*#\s*[1-9][0-9]{0,17}', target):
+        task_id = int(target.split('#')[-1].strip())
+        matched = [t for t in tasks if t.id == task_id]
+    else:
+        matched = [t for t in tasks if matches_title(target, t.title)]
+    if len(matched) != 1:
+        candidates = (matched or [t for t in tasks if t.status in ('todo', 'partial', 'postponed')])[:10]
+        content = "어떤 작업인지 정확히 확인하고 싶어요. 작업 제목 또는 '작업 #ID 완료했어'처럼 대상과 보고 내용을 함께 알려주세요. 아직 기록하지 않았어요."
+        if candidates:
+            content += '\n' + '\n'.join(f"- 작업 #{t.id}: {t.title}" for t in candidates)
+        return content, [task_block(t.id) for t in candidates], False
+    task = matched[0]
+    blocks = [task_block(task.id)]
+    if intent.kind == 'postpone_request':
+        return f"'{task.title}' 작업을 미루려면 작업 배정 변경의 확인이 필요해요. 아직 변경하지 않았어요. 작업 카드의 미루기 기능을 이용해 주세요.", blocks, False
+    if intent.kind == 'clarify_percent':
+        return f"'{task.title}' 작업을 전체 기준으로 몇 퍼센트 진행했나요? 예: 작업 #{task.id} 70% 했어. 소요 시간이나 사유가 있다면 함께 알려주세요. 아직 기록하지 않았어요.", blocks, False
+    performed_on = intent.performed_on or today
+    metadata = any(x is not None for x in (intent.note, intent.reason, intent.actual_minutes))
+    same_state = task.status == intent.kind and (intent.kind != 'partial' or task.progress_percent == intent.percent)
+    conflict = f"'{task.title}'의 기존 기록과 충돌해요. 작업 카드에서 기존 실행 기록을 정정하거나 취소해 주세요. 아직 변경하지 않았어요."
+    duplicate = f"'{task.title}' 작업은 이미 같은 상태로 기록되어 있어요. 중복 기록하지 않았어요."
+    latest = await progress_repository.latest_event(db, task.id) if metadata or intent.performed_on is not None else None
+    # 상태 변경 없는 보고와 부가 정보의 재전송은 최신 동일 기록과 비교한다.
+    same_details = (latest is not None and latest.kind != 'undo' and latest.status == task.status
+                    and latest.percent == task.progress_percent and latest.performed_on == performed_on
+                    and latest.note == intent.note and latest.reason == intent.reason
+                    and latest.actual_minutes == intent.actual_minutes)
+    if same_state and not metadata:
+        if intent.performed_on is not None and (latest is None or latest.performed_on != performed_on):
+            return conflict, blocks, False
+        return duplicate, blocks, True
+    if intent.kind == 'observation' or same_state:
+        # 완료 작업의 새 날짜를 완료로 오인하거나 미수행 보고로 완료를 취소하지 않는다.
+        if task.status in ('skipped', 'postponed'):
+            return conflict, blocks, False
+        if task.status == 'done':
+            if (latest is None or latest.performed_on != performed_on
+                    or (intent.note is not None and not intent.note.startswith(('생각보다', '예상보다')))):
+                return conflict, blocks, False
+        if same_details:
+            return duplicate, blocks, True
+        # 이미 완료된 작업에 다른 시간/사유를 다시 보고하면 기존 기록 정정을 요청한다.
+        # 별도의 정성 피드백(상태 변경 없음)은 같은 수행일에만 추가할 수 있다.
+        if same_state and task.status == 'done':
+            return conflict, blocks, False
+        result = await progress_service.record_observation_locked(
+            db, user_id, task.id, note=intent.note, reason=intent.reason,
+            actual_minutes=intent.actual_minutes, performed_on=performed_on)
+        content = f"'{task.title}' 작업의 수행 정보를 기록했어요. 기존 상태와 진행률은 유지했어요."
+    elif task.status in ('done', 'skipped') or (intent.kind == 'partial' and task.progress_percent > intent.percent):
+        return conflict, blocks, False
+    else:
+        result = await progress_service.record_locked(db, user_id, task.id, intent.progress().model_copy(update={'performed_on': performed_on}))
+        status_text = {'done': '완료', 'partial': f'{result.task.progress_percent}% 진행', 'skipped': '건너뜀'}[result.task.status]
+        content = f"'{result.task.title}' 작업을 {status_text}{'로' if result.task.status == 'done' else '으로'} 기록했어요."
+        if result.task.status == 'done':
+            notice = await reward_service.task_completion_notice_locked(db, user_id, task.id, result.event_id)
+            if notice:
+                content += ' ' + notice
+    if intent.actual_minutes is not None:
+        content += f' 실제 소요 시간은 {intent.actual_minutes}분으로 기록했어요.'
+    if intent.reason is not None:
+        content += ' 말해 준 사유도 저장했어요.'
+    if intent.note is not None:
+        content += ' 수행 메모도 저장했어요.'
+    return content, [task_block(task.id, result.event_id)], True
+
+
+async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
+                         user_content: str, intent, followup_enabled: bool = False,
+                         today=None, availability_intent=None) -> Message:
+    """작업 조회/보고와 메시지, 명시적 복합 발화의 가용 시간을 같은 트랜잭션으로 처리."""
+    from app.agents.task_chat import TaskQuery, TaskReport, TaskClarification, task_block
+    from app.repositories import task_repository
+    from app.agents.chat_state import ChatAgentState
+    from app.services.replan_chat_service import prepare_locked
+
+    if not isinstance(intent, (TaskQuery, TaskReport, TaskClarification)):
         raise ValueError("지원하지 않는 작업 요청입니다.")
+    today = today or today_kst()
     async with db.begin():
         await user_repository.lock_user(db, user_id)
         conv = await _owned(db, user_id, conversation_id) if conversation_id is not None else Conversation(user_id=user_id)
@@ -557,67 +640,44 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
             await conversation_repository.add(db, conv)
         tasks = await task_repository.list_active_chat_tasks(db, user_id)
         blocks = []
+        availability_recorded = False
         if isinstance(intent, TaskQuery):
             weekly = [t for t in tasks if t.week_start == intent.week_start]
             if intent.recommend:
                 weekly = [t for t in weekly if t.status in ('todo', 'partial')]
             shown = weekly[:10]
             blocks = [task_block(t.id) for t in shown]
-            content = f"{intent.week_start.isoformat()} 주의 {'남은 ' if intent.recommend else ''}작업이에요."
+            content = f"{intent.week_start.isoformat()} 시작 주간의 {'남은 ' if intent.recommend else ''}작업이에요."
             if not shown:
-                content = f"{intent.week_start.isoformat()} 주에 {'남은 ' if intent.recommend else ''}작업이 없어요."
+                content = f"{intent.week_start.isoformat()} 시작 주간에 {'남은 ' if intent.recommend else ''}작업이 없어요."
             else:
                 content += '\n' + '\n'.join(f"- {t.title} ({t.est_minutes}분, 진행률 {t.progress_percent}%)" for t in shown)
                 if len(weekly) > len(shown):
                     content += f"\n전체 {len(weekly)}개 중 처음 {len(shown)}개예요."
                 if intent.recommend:
                     content += f"\n먼저 '{shown[0].title}'부터 시작해 볼까요? 일별 배정은 아직 없어서 주간 작업을 기준으로 안내해요."
+        elif isinstance(intent, TaskClarification):
+            content = '실행 기록의 대상과 상태를 정확히 확인하고 싶어요. 아직 기록하지 않았어요.'
+            if intent.suggestion:
+                content += f' 다음 보고가 맞다면 그대로 보내 주세요: {intent.suggestion}'
+            else:
+                content += " 작업 제목 또는 '작업 #ID 완료했어'처럼 한 가지씩 알려주세요."
         else:
-            target = normalized_target(intent.target)
-            # 대명사/생략은 바로 직전 assistant 메시지가 단일 작업 카드인 경우만 허용.
-            if target in ('', '이거', '이 작업', '이 작업을', '그거', '그 작업', '그 작업을'):
-                recent = await conversation_repository.list_messages(db, conv.id, limit=1)
-                ref = (task_ref(recent[-1].ui_blocks) if recent and recent[-1].role == 'assistant'
-                       and not recent[-1].content.startswith('어떤 작업인지 정확히 확인') else None)
-                matched = [t for t in tasks if t.id == ref]
-            elif re.fullmatch(r'작업\s*#\s*[1-9][0-9]{0,17}', target):
-                task_id = int(target.split('#')[-1].strip())
-                matched = [t for t in tasks if t.id == task_id]
-            else:
-                # 정확한 제목 또는 한국어 목적격 조사만 허용. 중복 제목은 임의 선택하지 않는다.
-                matched = [t for t in tasks if target in (normalized_target(t.title), normalized_target(t.title) + '을', normalized_target(t.title) + '를')]
-            if len(matched) != 1:
-                candidates = matched if matched else [t for t in tasks if t.status in ('todo', 'partial', 'postponed')]
-                # 타인/없는 ID는 일반적인 확인 문구만 표시한다.
-                candidates = candidates[:10]
-                blocks = [task_block(t.id) for t in candidates]
-                content = "어떤 작업인지 정확히 확인하고 싶어요. 작업 제목 또는 '작업 #ID 완료했어'처럼 대상과 보고 내용을 함께 알려주세요."
-                if candidates:
-                    content += '\n' + '\n'.join(f"- 작업 #{t.id}: {t.title}" for t in candidates)
-            else:
-                task = matched[0]
-                blocks = [task_block(task.id)]
-                if intent.kind == 'postpone_request':
-                    content = f"'{task.title}'을 미루려면 작업 배정 변경의 확인이 필요해요. 아직 변경하지 않았어요. 작업 카드의 미루기 기능을 이용해 주세요."
-                elif intent.kind == 'clarify_percent':
-                    content = f"'{task.title}'을 전체 기준으로 몇 퍼센트 진행했나요? 예: 작업 #{task.id} 70% 했어. 아직 기록하지 않았어요."
-                elif (task.status == intent.kind and (intent.kind != 'partial' or task.progress_percent == intent.percent)):
-                    content = f"'{task.title}'은 이미 같은 상태로 기록되어 있어요. 중복 기록하지 않았어요."
-                elif task.status in ('done', 'skipped') or (intent.kind == 'partial' and task.progress_percent > intent.percent):
-                    content = f"'{task.title}'의 기존 기록과 충돌해요. 작업 카드에서 기존 실행 기록을 정정하거나 취소해 주세요. 아직 변경하지 않았어요."
+            content, blocks, accepted = await _prepare_task_report_locked(db, user_id, conv, tasks, intent, today)
+            if availability_intent is not None:
+                if accepted:
+                    # 실행 기록 이후의 최신 부하를 사용한다. 복합 경로는 검증된
+                    # B1 결정론적 추천만 만들고 재배치를 자동 적용하지 않는다.
+                    explanation, more_blocks, availability_recorded = await prepare_locked(
+                        db, user_id, conv, availability_intent, today)
+                    content += '\n\n' + explanation
+                    blocks += more_blocks
                 else:
-                    result = await progress_service.record_locked(db, user_id, task.id, intent.progress())
-                    status_text = {'done': '완료', 'partial': f'{result.task.progress_percent}% 진행', 'skipped': '건너뜀'}[result.task.status]
-                    content = f"'{result.task.title}'을 {status_text}으로 기록했어요."
-                    if result.task.status == 'done':
-                        notice = await reward_service.task_completion_notice_locked(
-                            db, user_id, task.id, result.event_id,
-                        )
-                        if notice:
-                            content += " " + notice
-        # 다른 AI 요청이 이전 상태를 저장하는 것을 막는다. 수집 중인 목표 초안은 그대로 유지하고
-        # 변경된 계획 버전은 기존 확정 시 재검증한다. 실행 기록/보상/메시지는 함께 롤백된다.
+                    content += ' 가용 시간도 아직 변경하지 않았어요. 실행 기록을 확인한 뒤 다시 알려주세요.'
         payload = deepcopy(conv.agent_state)
+        if availability_recorded:
+            state = ChatAgentState.from_storage(payload)
+            payload = state.model_copy(update={'goal_draft': None, 'goal_context': state.goal_context.model_copy(update={'pending_plan': None})}).to_storage()
         if followup_enabled:
             content = await _append_followup_locked(db, user_id, conv.id, content, payload=payload)
         if conversation_id is not None:

@@ -418,6 +418,9 @@ Swagger: `{API_URL}/docs`
 
 ### 작업 실행 기록 등록·조회·정정
 
+- 자연어 채팅에서 새 실행 이벤트를 저장한 경우 기존 `task_card.ref`에 선택적 `progress_event_id`를 반환한다. 프론트는 해당 ID로 기존 실행 취소 API를 호출한다. 조회 카드·확인 질문·중복 응답에는 새 이벤트 ID를 발급하지 않는다.
+- 채팅에서 상태가 명시되지 않은 수행 메모(미수행 사유, 소요 시간, 정성적 피드백)는 B1 내부 서비스로 기존 상태·진행률·주 배정을 보존한 실행 이벤트를 남긴다. 외부 등록 API에 `todo` 등 신규 상태를 추가하지 않는다. 실제 시간이 없는 경우 `null`로 저장한다.
+
 `POST /tasks/2/progress` 요청 예시
 
 ```json
@@ -691,7 +694,7 @@ MVP 기본 방식이다. B2는 답변과 UI 블록을 함께 반환한다. 카�
 | `goal_card` (확정 결과, 신규 초안) | `{"draft_id":"d-7f3a","status":"saved","goal_ids":[12]}` | `GET /goals/12` 등 |
 | `goal_card` (기존 단건) | `{"goal_id":1}` | `GET /goals/1` |
 | `roadmap` | `{"goal_id":1}` | `GET /goals/1/roadmap` |
-| `task_card` | `{"task_id":2}` | `GET /tasks/2` |
+| `task_card` | `{"task_id":2}` 또는 실행 기록 성공 시 `{"task_id":2,"progress_event_id":6}` | `GET /tasks/2` |
 | `replan_card` | `{"proposal_id":12}` | `GET /proposals/12` |
 | `memory_panel` | `{}` | `GET /memories` |
 | `review_panel` | `{"week_start":"2026-11-23"}` | `GET /reviews/weekly?week=2026-11-23` |

@@ -12,6 +12,8 @@ import type { Task } from "@/types/api";
 
 interface TaskCardProps {
   taskId: number;
+  /** 이 채팅 응답이 실제 생성한 기록 ID. 과거 카드가 최신 기록을 취소하지 않도록 한다. */
+  progressEventId?: number;
   /** 채팅으로 이어서 말하기 (예: 시간 변경은 AI가 조정안으로 만든다) */
   onAsk: (text: string) => void;
   /** AI 답을 기다리는 중이라 채팅으로 보낼 수 없음 */
@@ -27,7 +29,7 @@ interface TaskCardProps {
  *   바꿀 시간을 받아 채팅으로 요청한다 (예: "○○ 예상 시간 90분으로 바꿔 줘" → replan_card).
  * - [더 작게 나누기]: API에 없는 기능(open-decisions #7)이라 "합의 전"으로 막아 둔다.
  */
-export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps) {
+export function TaskCard({ taskId, progressEventId, onAsk, chatBusy, showReward }: TaskCardProps) {
   const { task, goal } = useTask(taskId);
   const check = useTaskCheck();
   const [changingTime, setChangingTime] = useState(false);
@@ -64,6 +66,7 @@ export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps)
   const open = t.status === "todo" || t.status === "partial";
   const busy = check.isPending;
   const notice = check.notice?.taskId === t.id ? check.notice : null;
+  const eventId = notice?.kind === "done" || notice?.kind === "postponed" ? notice.eventId : progressEventId;
 
   return (
     <>
@@ -130,10 +133,10 @@ export function TaskCard({ taskId, onAsk, chatBusy, showReward }: TaskCardProps)
           />
         ) : null}
 
-        <CardNotice task={t} notice={notice} busy={busy} onUndo={() => check.undo(t)} />
+        <CardNotice task={t} notice={notice} busy={busy} chatEventId={progressEventId} onUndo={() => check.undo(t, eventId)} />
       </CardFrame>
       {showReward && t.status === "done" ? (
-        <RewardCard task={t} eventId={notice?.kind === "done" ? notice.eventId : undefined} />
+        <RewardCard task={t} eventId={notice?.kind === "done" ? notice.eventId : progressEventId} />
       ) : null}
     </>
   );
@@ -217,11 +220,13 @@ function CardNotice({
   notice,
   busy,
   onUndo,
+  chatEventId,
 }: {
   task: Task;
   notice: CheckNotice | null;
   busy: boolean;
   onUndo: () => void;
+  chatEventId?: number;
 }) {
   const closedText =
     task.status === "done"
@@ -231,6 +236,9 @@ function CardNotice({
         : task.status === "skipped"
           ? "이번 주는 건너뛰기로 했어요"
           : null;
+  const recordedText = chatEventId !== undefined
+    ? "이 대화에서 실행 기록을 저장했어요"
+    : closedText;
 
   return (
     <>
@@ -239,19 +247,17 @@ function CardNotice({
           기록하지 못했어요 · {notice.message}
         </p>
       ) : null}
-      {closedText ? (
+      {notice?.kind === "undone" ? (
+        <p role="status" className="mt-2.5 text-[12.5px] text-violet-deep">기록을 취소했어요</p>
+      ) : recordedText ? (
         <p
           role={notice && notice.kind !== "error" ? "status" : undefined}
           className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-violet-deep"
         >
-          {closedText} ·
+          {recordedText} ·
           <button type="button" onClick={onUndo} disabled={busy} className="font-bold underline disabled:opacity-50">
             {busy ? "취소하는 중…" : "실행 취소"}
           </button>
-        </p>
-      ) : notice?.kind === "undone" ? (
-        <p role="status" className="mt-2.5 text-[12.5px] text-violet-deep">
-          기록을 취소했어요
         </p>
       ) : null}
     </>

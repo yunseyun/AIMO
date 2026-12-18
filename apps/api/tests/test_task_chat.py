@@ -186,3 +186,88 @@ async def test_chat_reward_undo_and_redone_uses_new_event(task_api):
     reward = (await task_api.get('/rewards', headers=auth(USER_A))).json()
     assert reward['acorns'] == 2
     assert len({h['cause_event_id'] for h in reward['history']}) == 3
+
+
+async def test_chat_progress_metadata_is_persisted_and_undo_targets_event(task_api, session_factory):
+    t = (await seed(task_api, USER_A, '코딩'))[0]
+    r = await send(task_api, '어제 코딩 절반 했어. 1시간 20분 걸렸어.')
+    assert ids(r) == [t['id']]
+    event_id = r.json()['ui_blocks'][0]['ref']['progress_event_id']
+    async with session_factory() as db:
+        e = await db.get(ProgressEvent, event_id)
+        assert (e.status, e.percent, e.actual_minutes, e.performed_on) == ('partial', 50, 80, date(2026, 12, 14))
+    duplicate = await send(task_api, '어제 코딩 절반 했어. 1시간 20분 걸렸어.', r.json()['conversation_id'])
+    assert '중복 기록하지' in duplicate.json()['content']
+    assert 'progress_event_id' not in duplicate.json()['ui_blocks'][0]['ref']
+    undo = await task_api.post(f"/tasks/{t['id']}/progress/{event_id}/undo", headers=auth(USER_A), json={})
+    assert undo.status_code == 201, undo.text
+    assert undo.json()['task']['progress_percent'] == 0
+
+
+async def test_incomplete_reason_and_qualitative_feedback_preserve_state(task_api, session_factory):
+    t = (await seed(task_api, USER_A, '코딩'))[0]
+    r = await send(task_api, '오늘은 피곤해서 코딩 못 했어')
+    assert ids(r) == [t['id']]
+    cid = r.json()['conversation_id']
+    r2 = await send(task_api, '코딩 절반 했어', cid)
+    r3 = await send(task_api, '생각보다 오래 걸렸어', cid)
+    assert ids(r3) == [t['id']]
+    assert '기존 상태와 진행률은 유지' in r3.json()['content']
+    retry = await send(task_api, '생각보다 오래 걸렸어', cid)
+    assert '중복 기록하지' in retry.json()['content']
+    async with session_factory() as db:
+        tdb = await db.get(Task, t['id'])
+        assert (tdb.status, tdb.progress_percent, tdb.week_start) == ('partial', 50, date.fromisoformat(WEEK))
+        events = (await db.execute(select(ProgressEvent).order_by(ProgressEvent.id))).scalars().all()
+        assert len(events) == 3
+        assert (events[0].status, events[0].reason, events[0].actual_minutes) == ('todo', '피곤해서', None)
+        assert (events[-1].status, events[-1].percent, events[-1].note, events[-1].actual_minutes) == ('partial', 50, '생각보다 오래 걸렸어', None)
+    assert (await task_api.get('/rewards', headers=auth(USER_A))).json()['acorns'] == 0
+
+
+async def test_observation_never_reopens_completed_task_or_repeats_reward(task_api, session_factory):
+    t = (await seed(task_api, USER_A, '코딩'))[0]
+    first = await send(task_api, '코딩 완료했어')
+    cid = first.json()['conversation_id']
+    await send(task_api, '코딩 못 했어', cid)
+    await send(task_api, '어제 코딩 생각보다 오래 걸렸어', cid)
+    note = await send(task_api, '코딩 생각보다 오래 걸렸어', cid)
+    assert ids(note) == [t['id']]
+    async with session_factory() as db:
+        task = await db.get(Task, t['id'])
+        assert (task.status, task.progress_percent) == ('done', 100)
+        assert len((await db.execute(select(ProgressEvent))).scalars().all()) == 2
+    reward = (await task_api.get('/rewards', headers=auth(USER_A))).json()
+    assert reward['acorns'] == 2 and len(reward['history']) == 1
+
+
+async def test_unsupported_multi_report_and_uncertain_progress_do_not_write(task_api, session_factory):
+    await seed(task_api, USER_A, '코딩', '발표')
+    for text in ('코딩 끝냈어. 발표 끝냈어', '코딩 아직 안 끝났는데 거의 다 했어', '만약 코딩 완료했어'):
+        r = await send(task_api, text)
+        assert r.status_code == 200, r.text
+        assert '아직 기록하지 않았어요' in r.json()['content']
+    async with session_factory() as db:
+        assert not (await db.execute(select(ProgressEvent))).scalars().all()
+
+
+async def test_real_suggestion_requires_new_explicit_report(task_api, session_factory, monkeypatch):
+    from app.agents.planner import BazePlannerLLM
+    app.dependency_overrides[get_settings] = lambda: Settings(_env_file=None,
+        supabase_url=TEST_SUPABASE_URL, supabase_jwt_secret=TEST_JWT_SECRET,
+        ai_mode='real', enable_task_chat=True)
+    t = (await seed(task_api, USER_A, '코딩'))[0]
+    calls = []
+    def suggest(self, messages):
+        calls.append(messages)
+        return '{"report":"코딩 완료했어"}'
+    monkeypatch.setattr(BazePlannerLLM, 'generate', suggest)
+    first = await send(task_api, '코딩 작업 정리했어')
+    assert first.status_code == 200, first.text
+    assert '아직 기록하지 않았어요' in first.json()['content']
+    assert '코딩 완료했어' in first.json()['content']
+    async with session_factory() as db:
+        assert not (await db.execute(select(ProgressEvent))).scalars().all()
+    confirmed = await send(task_api, '코딩 완료했어', first.json()['conversation_id'])
+    assert ids(confirmed) == [t['id']]
+    assert len(calls) == 1
