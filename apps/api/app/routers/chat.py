@@ -101,6 +101,18 @@ async def chat(
         return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
                             content=saved.content, ui_blocks=saved.ui_blocks)
 
+    if settings.enable_memory_chat and not onboarding_field:
+        from app.agents.learner import parse_memory_turn
+        memory_intent = parse_memory_turn(data.message)
+        if memory_intent is not None:
+            try:
+                saved = await conversation_service.memory_chat_turn(db, user_id, conversation_id,
+                    user_content=data.message, intent=memory_intent)
+            except SQLAlchemyError:
+                raise HTTPException(status_code=500, detail="기억 처리 중 오류가 발생했습니다.") from None
+            return ChatResponse(conversation_id=saved.conversation_id, message_id=saved.id,
+                                content=saved.content, ui_blocks=saved.ui_blocks)
+
     if followup_enabled and not onboarding_field:
         from app.agents.goal_followup import goal_completion_target, is_semester_review
         target = goal_completion_target(data.message)
@@ -243,6 +255,8 @@ async def chat(
             )
         )
 
+        from app.agents.learner import without_memory_turns
+        previous_messages = without_memory_turns(previous_messages)
         history = [
             {
                 "role": msg.role,

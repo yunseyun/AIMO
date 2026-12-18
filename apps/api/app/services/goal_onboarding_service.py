@@ -5,7 +5,8 @@ from app.config import get_settings
 from app.errors import ConflictError
 from app.repositories import semester_repository, user_repository
 from app.schemas.goal_onboarding import GoalOnboardingDraft, GoalPlanningSnapshot, PlanningWeek
-from app.services import planning_service
+from app.services import planning_service, memory_service
+from app.agents.learner import usable_preferences
 
 
 async def _snapshot_locked(db: AsyncSession, user_id: str, today: date) -> GoalPlanningSnapshot | None:
@@ -25,7 +26,8 @@ async def _snapshot_locked(db: AsyncSession, user_id: str, today: date) -> GoalP
     return GoalPlanningSnapshot(semester_id=semester.id, semester_start=semester.start_date,
         semester_end=semester.end_date, reference_date=reference,
         plan_version=await user_repository.get_plan_version(db, user_id),
-        buffer_percent=get_settings().planning_buffer_percent, weeks=weeks)
+        buffer_percent=get_settings().planning_buffer_percent, weeks=weeks,
+        preferences=usable_preferences(await memory_service.list_usable_memories_locked(db, user_id)))
 
 
 async def get_snapshot(db: AsyncSession, user_id: str, today: date) -> GoalPlanningSnapshot | None:

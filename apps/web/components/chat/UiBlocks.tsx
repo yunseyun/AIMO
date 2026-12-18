@@ -7,6 +7,7 @@ import { GoalLinkCard } from "@/components/chat/cards/GoalLinkCard";
 import { ReplanCard } from "@/components/chat/cards/ReplanCard";
 import { SemesterCard } from "@/components/chat/cards/SemesterCard";
 import { TaskCard } from "@/components/chat/cards/TaskCard";
+import { MemorySection } from "@/components/settings/MemorySection";
 import type { UiBlock } from "@/types/api";
 
 /*
@@ -62,6 +63,14 @@ export function UiBlocks({ blocks, onAsk, chatBusy, showReward }: UiBlocksProps)
             return block.ref.status === "pending" ? <GoalDraftCard key={key} data={block.ref} /> : null;
           case "roadmap":
             return <GoalLinkCard key={key} goalId={block.ref.goal_id} />;
+          case "memory_panel":
+            return (
+              <details key={key} className="rounded-md border border-line bg-card px-4 py-3">
+                <summary className="cursor-pointer text-sm font-medium">AI가 알게 된 나 · 기억 관리</summary>
+                <div className="mt-3"><MemorySection /></div>
+                <Link href="/settings" className={`${btn.ghost} mt-2`}>설정에서 기억 관리</Link>
+              </details>
+            );
           case "review_panel":
             return (
               <Link key={key} href="/review" className={`${btn.outline} self-start`}>

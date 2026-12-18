@@ -68,14 +68,16 @@ class MockPlannerOnboardingLLM:
         plans = []
         budgets = {w["week_start"]: w["preferred_new_minutes"] or 0 for w in payload["weekly_limits"]}
         ends = {g["candidate_id"]: g["planning_end"] for g in payload["goal_limits"]}
+        from app.agents.learner import duration_for
         for goal in payload["goals"]:
+            minutes = duration_for(payload.get("preferences", []), goal["title"]) or 30
             tasks = []
             for week in payload["weekly_limits"]:
                 start = week["week_start"]
-                if start <= ends[goal["candidate_id"]] and week["availability_confirmed"] and budgets[start] >= 30:
-                    tasks.append({"title": "목표의 첫 실행 단계 정리", "est_minutes": 30,
+                if start <= ends[goal["candidate_id"]] and week["availability_confirmed"] and budgets[start] >= minutes:
+                    tasks.append({"title": "목표의 첫 실행 단계 정리", "est_minutes": minutes,
                                   "done_criteria": "첫 실행 단계 1개 정리", "milestone_index": 0, "week_start": start})
-                    budgets[start] -= 30
+                    budgets[start] -= minutes
                     break
             plans.append({"candidate_id": goal["candidate_id"], "milestones": [{"title": "목표 달성 준비",
                 "month_index": 1, "completion_criteria": "실행 단계 정리"}], "tasks": tasks})

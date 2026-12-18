@@ -692,6 +692,108 @@ async def task_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | 
         return msg
 
 
+async def memory_chat_turn(db: AsyncSession, user_id: str, conversation_id: int | None, *,
+                           user_content: str, intent) -> Message:
+    """사용자 명시 요청에 한해 기억과 대화 기록을 원자적으로 처리한다."""
+    from app.agents.learner import parse_preference, parse_memory_turn
+    from app.schemas.memory import MemoryCreate, MemoryUpdate
+    from app.services import memory_service
+
+    async with db.begin():
+        await user_repository.lock_user(db, user_id)
+        conv = await _owned(db, user_id, conversation_id) if conversation_id is not None else Conversation(user_id=user_id)
+        if conversation_id is None:
+            await conversation_repository.add(db, conv)
+        recent = await conversation_repository.list_messages(db, conv.id, limit=2) if intent.action == 'forget' else []
+        user_msg = await _add_message(db, conv, MessageCreate(role='user', content=user_content))
+        memories = await memory_service.list_memories_locked(db, user_id)
+        by_id = {m.id: m for m in memories}
+        action, pref = intent.action, intent.preference
+        if action == 'suggest':
+            content = (f'다음 계획에 {pref.content}라는 선호를 참고할까요? 아직 저장하지 않았어요. '
+                       f'저장하려면 다음과 같이 알려주세요: 기억해: {pref.content}')
+        elif action == 'save':
+            same_scope = []
+            for m in memories:
+                old = parse_preference(m.content)
+                if m.kind == 'stated' and old and (old.kind, old.topic) == (pref.kind, pref.topic):
+                    same_scope.append((m, old))
+            if same_scope:
+                m, old = same_scope[-1]
+                if old == pref and m.status == 'active' and m.scope == pref.scope:
+                    content = f'기억 #{m.id}에 이미 저장된 선호예요. 중복 저장하지 않았어요.'
+                else:
+                    content = (f'같은 범위의 기억 #{m.id}이 이미 있어요. 자동으로 덮어쓰거나 켜지 않았어요. '
+                               f'수정하려면 기억 #{m.id} 수정: {pref.content} 라고 알려주세요. '
+                               '꺼 둔 기억은 다시 켜야 추천에 사용해요.')
+            else:
+                m = await memory_service.create_memory_locked(db, user_id, MemoryCreate(kind='stated',
+                    content=pref.content, scope=pref.scope, source='user_message',
+                    evidence=[{'message_id': user_msg.id}], sample_size=1))
+                content = (f'기억 #{m.id}에 선호를 저장했어요: {pref.content}. 앞으로 계획과 재계획 추천에 참고해요. '
+                           f'취소하려면 기억 #{m.id} 삭제라고 알려주거나 기억 패널에서 삭제할 수 있어요.')
+        elif action == 'patterns':
+            content = await memory_service.describe_patterns_locked(db, user_id, today_kst())
+        elif action == 'suggest_small':
+            content = '긴 작업을 작은 단위로 나눠 볼까요? 예를 들어 코딩은 30분씩 나눠서 추천해줘라고 알려주세요. 아직 기억이나 계획을 변경하지 않았어요.'
+        elif action == 'list':
+            content = '저장된 선호와 추론된 기억을 기억 패널에서 확인할 수 있어요.' if memories else '아직 저장된 기억이 없어요.'
+            for m in memories[:30]:
+                status = '꺼짐' if m.status == 'off' else '확인 필요' if m.kind == 'inferred' and not m.last_confirmed_at else '켜짐'
+                content += f'\n- 기억 #{m.id} ({"직접 진술" if m.kind == "stated" else "추론"}, {status}): {m.content[:300]}'
+            if len(memories) > 30:
+                content += '\n나머지 기억은 패널에서 확인해 주세요.'
+        elif action == 'forget':
+            # 직전 사용자 발화로 실제 생성한 기억만 확실한 지시 대상으로 본다.
+            matches = []
+            if (len(recent) == 2 and recent[0].role == 'user' and recent[1].role == 'assistant'
+                    and any(b.get('type') == 'memory_panel' for b in recent[1].ui_blocks)):
+                prior = parse_memory_turn(recent[0].content)
+                if prior and prior.action == 'save':
+                    matches = [m for m in memories if m.kind == 'stated' and m.content == prior.preference.content
+                        and m.scope == prior.preference.scope and any(e.get('message_id') == recent[0].id for e in m.evidence)]
+            if len(matches) == 1:
+                mid = matches[0].id
+                await memory_service.delete_memory_locked(db, user_id, mid)
+                content = f'방금 저장한 기억 #{mid}과 연결된 근거 참조를 삭제했어요. 원본 대화는 남아요.'
+            else:
+                content = ('이 발화로 새 기억을 저장하지 않았어요. 이미 저장한 기억을 지우려면 기억 패널에서 선택하거나 '
+                           '기억 #ID 삭제라고 알려주세요. 원본 대화는 별도로 관리돼요.')
+        elif action == 'clarify':
+            content = ('아직 기억을 변경하지 않았어요. 지원하는 예: 코딩은 30분씩 나눠서 추천해줘 / '
+                       '기억 #ID 수정: 코딩은 45분씩 나눠서 추천해줘 / 기억 #ID 삭제. '
+                       '기억 패널에서도 수정·끄기·삭제할 수 있어요.')
+        else:
+            m = by_id.get(intent.memory_id)
+            if m is None:
+                raise NotFoundError(memory_service.MEMORY_NOT_FOUND)
+            if action == 'update':
+                await memory_service.update_memory_locked(db, user_id, m.id, MemoryUpdate(content=pref.content, scope=pref.scope))
+                content = f'기억 #{m.id}을 수정했어요. 꺼 둔 기억은 계속 꺼져 있고, 수정된 추론 기억은 다시 확인해야 해요.'
+            elif action in ('off', 'on'):
+                await memory_service.update_memory_locked(db, user_id, m.id, MemoryUpdate(status='off' if action == 'off' else 'active'))
+                content = f'기억 #{m.id}을 {"껐어요. 추천에서 제외해요." if action == "off" else "켰어요. 추론 기억은 확인된 경우에만 추천에 사용해요."}'
+            elif action == 'confirm':
+                await memory_service.confirm_memory_locked(db, user_id, m.id)
+                content = f'기억 #{m.id}을 확인했어요. 켜진 기억 중 지원하는 계획 선호를 추천에 참고해요.'
+            elif action == 'delete':
+                mid = m.id
+                await memory_service.delete_memory_locked(db, user_id, mid)
+                content = f'기억 #{mid}과 연결된 근거 참조를 삭제했어요. 추천에 사용하지 않아요. 원본 대화는 남아요.'
+            else:
+                raise ValueError('지원하지 않는 기억 요청입니다.')
+        # 대화 버전은 기존 수집 맥락을 유지하면서 갱신한다. 계획 버전 변경은
+        # 다른 대화의 초안/조정안도 기존 승인 검증에서 차단한다.
+        payload = deepcopy(conv.agent_state)
+        if conversation_id is not None:
+            if not await conversation_repository.update_agent_state(db, user_id, conv.id, payload, conv.state_version):
+                raise ConflictError('대화 상태가 변경되었습니다. 다시 시도해 주세요.')
+        else:
+            conv.state_version = 1
+        return await _add_message(db, conv, MessageCreate(role='assistant', content=content,
+            ui_blocks=[UiBlock(type='memory_panel', ref={})]))
+
+
 async def replan_decision_turn(db: AsyncSession, user_id: str, conversation_id: int, *,
                                user_content: str, decision: str) -> Message | None:
     from app.services import proposal_service

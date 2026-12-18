@@ -181,6 +181,22 @@ async def journey(app, settings):
         require((await request('GET', '/rewards'))['acorns'] == reward['acorns'] + 30, '목표 보상 불일치')
         print('[PASS] 실행 기록 / 보상 / 목표 달성 및 후속 질문')
 
+        # Learner 명시적 선호 / 원본 대화와 기억의 분리. Real 모드도 이 경로는 LLM을 호출하지 않는다.
+        require(not await request('GET', '/memories'), '초기 기억이 비어 있지 않음')
+        await send('난 저녁에 코딩이 더 잘돼')
+        require(not await request('GET', '/memories'), '동의 전 선호 저장')
+        require(card(await send('코딩은 30분씩 나눠서 추천해줘'), 'memory_panel') == {}, '기억 패널 계약 불일치')
+        rows = await request('GET', '/memories')
+        require(len(rows) == 1 and rows[0]['kind'] == 'stated' and rows[0]['scope'] == '코딩 작업', '명시적 기억 저장 실패')
+        mid = rows[0]['id']
+        await send('코딩은 30분씩 나눠서 추천해줘')
+        require(len(await request('GET', '/memories')) == 1, '중복 기억 저장')
+        await send(f'기억 #{mid} 꺼줘')
+        require((await request('GET', '/memories'))[0]['status'] == 'off', '기억 끄기 실패')
+        await send(f'기억 #{mid} 삭제')
+        require(not await request('GET', '/memories'), '기억 삭제 실패')
+        print('[PASS] Learner / 동의 / 저장 / 중복 방지 / 끄기 / 삭제')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
