@@ -59,6 +59,9 @@ class PlannerRequest(AgentBaseModel):
 
     horizon_weeks: Literal[1, 2] = 2
 
+    # 서버 스냅샷의 정책. 독립 테스트 및 기존 저장 상태는 20% 기본값을 사용한다.
+    buffer_percent: int = Field(default=20, ge=0, le=100)
+
     weekly_context: list[WeeklyPlanningContext]
 
     preferences: list[NonEmptyString] = Field(

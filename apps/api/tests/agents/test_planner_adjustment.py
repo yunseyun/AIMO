@@ -1001,3 +1001,29 @@ def test_adjustment_receives_original_workload_and_preferences():
     assert result.stored is False
 
     assert llm.generate.call_count == 2
+
+
+@pytest.mark.parametrize("buffer_percent", [0, 35, 100])
+@pytest.mark.parametrize("fallback", [False, True])
+def test_server_buffer_survives_adjustment_and_fallback(buffer_percent, fallback):
+    from app.services.planning_service import compute_load
+
+    request = make_request(available=120, remaining=90, second_available=120)
+    request.buffer_percent = buffer_percent
+    draft = make_draft(0)
+    draft.plans[0].tasks = [make_task(25), make_task(25), make_task(30, WEEK_2)]
+    responses = [draft.model_dump_json()]
+    responses.extend([adjustment_json(50), adjustment_json(40)] if fallback else [adjustment_json(25)])
+    result, llm = run_planner(request, responses)
+    assert isinstance(result, PlannerAdjustmentResult)
+    assert result.adjustment_status == "adjusted"
+    assert result.fallback_used is fallback
+    payload = json.loads(llm.generate.call_args_list[0].args[0][1]["content"])
+    assert payload["buffer_percent"] == buffer_percent
+    assert payload["weekly_limits"][0]["preferred_new_minutes"] == max(0, 120 * (100 - buffer_percent) // 100 - 90)
+    assert payload["weekly_limits"][0]["max_new_minutes"] == 30
+    for checked in (result.initial, result.final):
+        for week in checked.weekly_results:
+            figures = compute_load(week.available_minutes, week.remaining_minutes, buffer_percent)
+            assert all(getattr(week, key) == value for key, value in figures.model_dump().items())
+    assert result.final.requires_adjustment is False
