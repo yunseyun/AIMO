@@ -53,6 +53,7 @@ B2(AI 백엔드)의 도구는 이 문서의 `app/services/` 함수를 감싼 얇
 | `update_milestone(db, user_id, milestone_id, MilestoneUpdate)` | 보낸 필드만 | `Milestone` | 확인 후 | |
 | `complete_milestone(db, user_id, milestone_id)` | — | `Milestone` | 확인 후 | 사용자가 결과물 완성을 확인했을 때. 도토리는 코드가 지급 |
 | `complete_goal(db, user_id, goal_id)` | — | `Goal` | 확인 후 | 같음 |
+| `goal_onboarding_service.get_snapshot(db, user_id, today, plan_start=None)` | 오늘(KST), 계획 시작일(선택) | `GoalPlanningSnapshot \| None` | 조회 | 목표 대화 계획 범위: 기준일 `max(오늘, 학기 시작일, plan_start)`의 주와 다음 주(최대 2주, 학기 종료 이후 주 제외). "1월 12일부터 시작" 같은 말을 `plan_start`로 넘긴다. 과거 날짜는 오늘로 맞춰지고, 학기 종료일 이후면 `409`. 현재 학기 없으면 `None`. 확정 재검증은 초안의 기준일을 유지한다(#123) |
 
 ### 작업 (`task_service`)
 

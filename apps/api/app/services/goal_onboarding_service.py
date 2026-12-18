@@ -9,11 +9,22 @@ from app.services import planning_service, memory_service
 from app.agents.learner import usable_preferences
 
 
-async def _snapshot_locked(db: AsyncSession, user_id: str, today: date) -> GoalPlanningSnapshot | None:
+PLAN_START_OUT_OF_SEMESTER = "계획 시작일이 학기 기간을 벗어났어요."
+
+
+async def _snapshot_locked(db: AsyncSession, user_id: str, today: date,
+                           plan_start: date | None = None) -> GoalPlanningSnapshot | None:
+    """현재 학기에서 계획할 2주(기준 주와 다음 주)의 부하 스냅샷.
+
+    기준일은 max(오늘, 학기 시작일, plan_start)다. plan_start를 생략하면 기존과 같고,
+    과거 날짜는 오늘로 맞춰진다. 학기 종료일 이후면 ConflictError(409)다.
+    """
     semester = await semester_repository.find_current(db, user_id, today)
     if semester is None:
         return None
-    reference = max(today, semester.start_date)
+    reference = max(today, semester.start_date, plan_start or today)
+    if reference > semester.end_date:
+        raise ConflictError(PLAN_START_OUT_OF_SEMESTER)
     monday = reference - timedelta(days=reference.weekday())
     weeks = []
     for week in (monday, monday + timedelta(days=7)):
@@ -30,10 +41,11 @@ async def _snapshot_locked(db: AsyncSession, user_id: str, today: date) -> GoalP
         preferences=usable_preferences(await memory_service.list_usable_memories_locked(db, user_id)))
 
 
-async def get_snapshot(db: AsyncSession, user_id: str, today: date) -> GoalPlanningSnapshot | None:
+async def get_snapshot(db: AsyncSession, user_id: str, today: date,
+                       plan_start: date | None = None) -> GoalPlanningSnapshot | None:
     async with db.begin():
         await user_repository.lock_user(db, user_id)
-        return await _snapshot_locked(db, user_id, today)
+        return await _snapshot_locked(db, user_id, today, plan_start)
 
 
 def assess(draft: GoalOnboardingDraft) -> tuple[list[dict], list[str]]:
@@ -67,7 +79,11 @@ def assess(draft: GoalOnboardingDraft) -> tuple[list[dict], list[str]]:
 
 
 async def validate_locked(db: AsyncSession, user_id: str, draft: GoalOnboardingDraft, today: date) -> None:
-    latest = await _snapshot_locked(db, user_id, today)
+    # 초안의 기준일을 시작일로 넘겨 같은 범위로 다시 계산한다. 그사이 기준일이 지났으면 범위가 달라져 409다.
+    try:
+        latest = await _snapshot_locked(db, user_id, today, draft.snapshot.reference_date)
+    except ConflictError:
+        latest = None
     if latest != draft.snapshot:
         raise ConflictError("학기 또는 가용 시간·기존 계획이 변경되었습니다. 계획을 다시 생성해 주세요.")
     _, reasons = assess(draft)
