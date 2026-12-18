@@ -128,7 +128,9 @@ async def prepare_locked(db, user_id, conv, intent, today: date, *, use_adjuster
     proposal = None
     blocks = []
     recorded = False
-    if isinstance(intent, ClarifyIntent) and intent.decision:
+    if isinstance(intent, ClarifyIntent) and intent.hold:
+        content = '조정안은 승인하지 않았어요. 기존 계획을 유지하고, 나중에 카드에서 승인하거나 거절할 수 있어요.'
+    elif isinstance(intent, ClarifyIntent) and intent.decision:
         content = '직전 대화에 확인할 조정안 카드가 없어요. 승인·거절할 카드에서 직접 선택해 주세요. 아직 변경하지 않았어요.'
     elif isinstance(intent, ClarifyIntent):
         content = '정확한 변경 내용을 한 가지씩 알려주세요. 예: 이번 주 가용 시간: 4시간 / 논문 읽기 미뤄줘 / 논문 읽기 다음 주로 옮겨줘. 아직 변경하지 않았어요.'
